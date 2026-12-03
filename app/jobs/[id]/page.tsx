@@ -5,10 +5,13 @@ import { requireUser } from "@/lib/auth";
 import { getSettings } from "@/lib/db";
 import { essaysForJob, listEssays, similarEssays, type Essay } from "@/lib/essays";
 import { getExplanation } from "@/lib/explain";
+import { getResumeTex } from "@/lib/resume";
+import { getTailoring } from "@/lib/tailor";
 import { getJobPage } from "@/lib/job-details";
 import { resumeHash } from "@/lib/score-jobs";
 import { saveJobEssayAction } from "../../actions";
 import { FitExplainer } from "./fit-explainer";
+import { TailorPanel } from "./tailor-panel";
 import { JobEssay } from "./job-essay";
 
 const refLabel = (e: Essay) => `${e.company}: ${e.question.length > 50 ? `${e.question.slice(0, 50)}…` : e.question}`;
@@ -37,6 +40,7 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
     listEssays(user.id),
     getExplanation(user.id, job.id),
   ]);
+  const [tailoring, resumeTex] = await Promise.all([getTailoring(user.id, job.id), getResumeTex(user.id)]);
   const cantGenerateReason = !settings.anthropicKeyHint
     ? "Add your Anthropic API key to generate drafts:"
     : !settings.resume.trim()
@@ -104,6 +108,21 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
               ? "Upload your resume PDF to analyze fit."
               : !job.description
                 ? "This job has no saved description to compare against."
+                : null
+        }
+      />
+      <TailorPanel
+        jobId={job.id}
+        company={job.company}
+        initial={tailoring}
+        initialTex={resumeTex?.tex ?? null}
+        cantReason={
+          !resumeTex
+            ? "Upload your resume's .tex file to tailor it."
+            : !settings.anthropicKeyHint
+              ? "Add your Anthropic API key to get suggestions."
+              : !job.description
+                ? "This job has no saved description to tailor against."
                 : null
         }
       />

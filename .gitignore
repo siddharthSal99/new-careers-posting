@@ -5,3 +5,5 @@ node_modules
 .vercel
 *.tsbuildinfo
 next-env.d.ts
+# generated from @siglum/engine at build time (scripts/copy-latex-worker.mjs)
+public/latex/

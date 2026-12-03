@@ -16,6 +16,9 @@ export interface AiResumeCheck {
 export interface ResumeInfo {
   /** null when the user hasn't uploaded a PDF (older accounts may still have pasted text). */
   fileName: string | null;
+  /** The LaTeX source, if uploaded (used to build tailored PDFs). */
+  texName: string | null;
+  texUploadedAt: Date | null;
   pages: number | null;
   uploadedAt: Date | null;
   text: string;
@@ -26,10 +29,13 @@ export interface ResumeInfo {
 export async function getResumeInfo(userId: number): Promise<ResumeInfo> {
   const sql = await db();
   const [r] = await sql`
-    select resume, resume_pdf_name, resume_pdf_pages, resume_pdf_uploaded_at, resume_checks, resume_ai_check
+    select resume, resume_pdf_name, resume_pdf_pages, resume_pdf_uploaded_at, resume_checks, resume_ai_check,
+           resume_tex_name, resume_tex_uploaded_at
     from users where id = ${userId}`;
   return {
     fileName: r.resume_pdf_name,
+    texName: r.resume_tex_name,
+    texUploadedAt: r.resume_tex_uploaded_at,
     pages: r.resume_pdf_pages,
     uploadedAt: r.resume_pdf_uploaded_at,
     text: r.resume,
@@ -57,6 +63,31 @@ export async function saveResumePdf(userId: number, name: string, bytes: Uint8Ar
       resume = ${extracted.text}, resume_checks = ${sql.json(extracted.checks as any)}, resume_ai_check = null
     where id = ${userId}`;
   return extracted;
+}
+
+export const MAX_TEX_BYTES = 300 * 1024;
+
+/** Checks an uploaded file is a single, complete LaTeX document. Returns a problem, or null if it's fine. */
+export function texProblem(tex: string): string | null {
+  if (!/\\documentclass/.test(tex)) return "That doesn't look like a LaTeX resume (no \\documentclass).";
+  if (!/\\begin\{document\}/.test(tex) || !/\\end\{document\}/.test(tex)) return "The file needs \\begin{document} and \\end{document}.";
+  // Only single-file resumes are supported: other project files wouldn't be available when compiling.
+  const include = /^[^%\n]*\\(input|include)\{(?!glyphtounicode\})([^}]+)\}/m.exec(tex);
+  if (include) return `The file pulls in another file (\\${include[1]}{${include[2]}}). Only single-file resumes are supported; paste that file's contents in instead.`;
+  return null;
+}
+
+export async function saveResumeTex(userId: number, name: string, tex: string) {
+  const sql = await db();
+  await sql`
+    update users set resume_tex = ${tex}, resume_tex_name = ${name.slice(0, 200)}, resume_tex_uploaded_at = now()
+    where id = ${userId}`;
+}
+
+export async function getResumeTex(userId: number): Promise<{ tex: string; name: string } | null> {
+  const sql = await db();
+  const [r] = await sql`select resume_tex, resume_tex_name from users where id = ${userId} and resume_tex is not null`;
+  return r ? { tex: r.resume_tex, name: r.resume_tex_name } : null;
 }
 
 const CompareSchema = z.object({

@@ -92,6 +92,10 @@ alter table users add column if not exists resume_pdf_uploaded_at timestamptz;
 -- results of the free text-layer checks, and of the optional AI comparison of the pages with the text
 alter table users add column if not exists resume_checks jsonb;
 alter table users add column if not exists resume_ai_check jsonb;
+-- added later: the LaTeX source of the resume, used to build tailored PDFs (compiled in the browser)
+alter table users add column if not exists resume_tex text;
+alter table users add column if not exists resume_tex_name text;
+alter table users add column if not exists resume_tex_uploaded_at timestamptz;
 
 -- added later: digest size limits
 alter table users add column if not exists digest_max_jobs int not null default 15;
@@ -142,6 +146,8 @@ create table if not exists user_jobs (
 );
 -- added later: the on-demand "Explain score" analysis (see lib/explain.ts)
 alter table user_jobs add column if not exists explanation jsonb;
+-- added later: the latest resume-tailoring suggestions for this job (lib/tailor.ts); tailored PDFs aren't stored
+alter table user_jobs add column if not exists tailoring jsonb;
 
 -- A user's saved answer to an application question. Keeps its own copy of the question, company and job title,
 -- so it stays useful (e.g. as a reference for new drafts) after the job itself is deleted.

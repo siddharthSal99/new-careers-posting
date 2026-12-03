@@ -4,6 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "predev": "node scripts/copy-latex-worker.mjs",
+    "prebuild": "node scripts/copy-latex-worker.mjs",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
@@ -15,6 +17,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.6.0",
+    "@siglum/engine": "^0.2.2",
     "next": "^16.4.5",
     "postgres": "^3.4.7",
     "react": "^19.2.4",
