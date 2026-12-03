@@ -16,7 +16,7 @@ export default async function DiscoverPage({ searchParams }: { searchParams: Pro
   const aiProblem = !settings.anthropicKeyHint
     ? "Add your Anthropic API key in Settings to read screenshots, search the web and rate fit."
     : !settings.resume.trim()
-      ? "Paste your resume in Settings to rate fit."
+      ? "Upload your resume PDF in Settings to rate fit."
       : null;
 
   return (

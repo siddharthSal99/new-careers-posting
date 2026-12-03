@@ -32,7 +32,7 @@ export async function POST(req: Request) {
 
   const [apiKey, settings, essays] = await Promise.all([getAnthropicKey(user.id), getSettings(user.id), listEssays(user.id)]);
   if (!apiKey) return fail(400, "Add your Anthropic API key in Settings to generate drafts.");
-  if (!settings.resume.trim()) return fail(400, "Paste your resume in Settings first; drafts are based on it.");
+  if (!settings.resume.trim()) return fail(400, "Upload your resume PDF in Settings first; drafts are based on it.");
 
   // Only the user's own essays, at most 5, never this question's own saved answer (that's the draft).
   const wanted = new Set((Array.isArray(body.referenceIds) ? body.referenceIds : []).map(Number));

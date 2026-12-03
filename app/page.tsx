@@ -26,7 +26,7 @@ export default async function Home() {
 
   const setup: string[] = [];
   if (!settings.email) setup.push("add your email address");
-  if (!settings.resume.trim()) setup.push("paste your resume (for AI matching)");
+  if (!settings.resume.trim()) setup.push("upload your resume PDF (for AI matching)");
   if (!settings.anthropicKeyHint) setup.push("add an Anthropic API key (for AI matching)");
   if (!settings.locations.length) setup.push("set the locations you want");
 
