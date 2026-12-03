@@ -118,7 +118,8 @@ export function ResumeSection({
       <input
         id="resumeTex"
         type="file"
-        accept=".tex,text/x-tex,text/plain"
+        // No accept filter: iPadOS/iOS don't recognize .tex as a file type and grey it out in the picker.
+        // The server checks the file is a LaTeX document (app/api/resume/tex).
         disabled={texUploading}
         onChange={(e) => {
           const f = e.target.files?.[0];
