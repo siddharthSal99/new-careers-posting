@@ -65,6 +65,16 @@ npm run dev                  # http://localhost:3000
 npm run daily -- --dry-run   # run the daily check from the command line without sending email
 ```
 
+## Resume
+
+Upload the resume PDF you send with applications (Settings > Resume, up to 4 MB). The app keeps the file and extracts its text layer the way application tracking systems do: in the PDF's own order, with no OCR or AI. That extracted text is the resume used for fit scores, essay drafts and score explanations, so what the app reads is what those systems read. To fix how it reads, fix the PDF.
+
+- **Free checks** on the extracted text: whether any text could be read at all (scanned or image-only PDFs can't be), email and phone found, standard section headings (Experience, Education, Skills), undecodable characters, ligatures, letter-spaced words, and lines starting with a bare ":" (usually a bold title missing from the text layer).
+- **Side by side:** your PDF next to the exact text the app extracted.
+- **Compare pages with the text (AI, optional, about 1-2¢):** Claude Sonnet looks at the PDF as it appears and lists anything a reader sees that's missing, garbled, or out of order in the extracted text, with severity and a likely fix.
+
+Accounts that pasted resume text in an earlier version keep using it until a PDF is uploaded.
+
 ## Jobs page
 
 - **Filters:** keywords, a company dropdown (with job counts), date posted (past 24 hours, week, or month), and "New today" / "New this week" for jobs that appeared after you started tracking the company (the email's links open this view). "Show non-matching too" includes jobs outside your Settings filters.

@@ -11,6 +11,7 @@ import { anthropicKeyContext, db, saveSettings } from "@/lib/db";
 import { deleteEssay, saveJobEssay, updateEssay } from "@/lib/essays";
 import { getJobPage } from "@/lib/job-details";
 import { adoptExplainedScore, explainFit, type Explanation } from "@/lib/explain";
+import { compareResumeWithAi, type AiResumeCheck } from "@/lib/resume";
 import Anthropic from "@anthropic-ai/sdk";
 import { runDaily, type RunSummary } from "@/lib/run";
 import { backfillScores, type BackfillResult } from "@/lib/score-jobs";
@@ -73,7 +74,6 @@ export async function saveSettingsAction(formData: FormData) {
   const user = await requireUser();
   await saveSettings(user.id, {
     email: String(formData.get("email") ?? "").trim() || null,
-    resume: String(formData.get("resume") ?? ""),
     titleInclude: list(formData.get("titleInclude")),
     titleExclude: list(formData.get("titleExclude")),
     locations: list(formData.get("locations")),
@@ -297,4 +297,19 @@ export async function adoptExplainedScoreAction(jobId: number): Promise<{ ok: bo
   revalidatePath(`/jobs/${Number(jobId)}`);
   revalidatePath("/jobs");
   return { ok: true };
+}
+
+// ---------- Resume ----------
+
+export async function compareResumeAction(): Promise<{ ok: true; check: AiResumeCheck } | { ok: false; error: string }> {
+  const user = await requireUser();
+  try {
+    const check = await compareResumeWithAi(user.id);
+    revalidatePath("/settings");
+    return { ok: true, check };
+  } catch (e) {
+    const err = e as Error;
+    console.error(`resume AI check failed for user ${user.id}:`, err.message);
+    return { ok: false, error: err instanceof Anthropic.AuthenticationError ? "Anthropic rejected your API key. Update it in Settings." : err.message.slice(0, 300) };
+  }
 }

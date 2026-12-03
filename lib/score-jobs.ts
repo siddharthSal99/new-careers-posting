@@ -101,7 +101,7 @@ export async function backfillScores(userId: number, opts: { ids?: number[]; bud
   const none = (message: string) => ({ ok: false, message, scored: 0, failed: 0, remaining: 0 });
   const [settings, apiKey, subs] = await Promise.all([getSettings(userId), getAnthropicKey(userId), listSubscriptions(userId)]);
   if (!apiKey) return none("Add your Anthropic API key in Settings first.");
-  if (!settings.resume.trim()) return none("Paste your resume in Settings first.");
+  if (!settings.resume.trim()) return none("Upload your resume PDF in Settings first.");
 
   const sql = await db();
   const hash = resumeHash(settings.resume);

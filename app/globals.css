@@ -98,3 +98,10 @@ input[type="file"] { display: block; margin: 6px 0; max-width: 100%; }
 .fit-list li { margin: 2px 0; }
 .fit-match::marker { content: "✓  "; color: var(--good); }
 .fit-gap::marker { content: "✗  "; color: var(--bad); }
+.resume-checks { list-style: none; padding: 0; margin: 0; }
+.resume-checks li { margin: 4px 0; }
+.resume-compare { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
+.resume-pdf { width: 100%; height: 720px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); }
+.resume-text { margin: 0; height: 720px; overflow: auto; white-space: pre-wrap; word-break: break-word; font-size: 12px; line-height: 1.45;
+  border: 1px solid var(--border); border-radius: 8px; padding: 10px; background: var(--bg); }
+@media (max-width: 760px) { .resume-compare { grid-template-columns: 1fr; } .resume-pdf, .resume-text { height: 480px; } }

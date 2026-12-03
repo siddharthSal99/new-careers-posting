@@ -84,6 +84,15 @@ create table if not exists users (
   anthropic_key_hint text
 );
 
+-- added later: resume as an uploaded PDF. users.resume holds the text extracted from it (what scoring uses).
+alter table users add column if not exists resume_pdf bytea;
+alter table users add column if not exists resume_pdf_name text;
+alter table users add column if not exists resume_pdf_pages int;
+alter table users add column if not exists resume_pdf_uploaded_at timestamptz;
+-- results of the free text-layer checks, and of the optional AI comparison of the pages with the text
+alter table users add column if not exists resume_checks jsonb;
+alter table users add column if not exists resume_ai_check jsonb;
+
 -- added later: digest size limits
 alter table users add column if not exists digest_max_jobs int not null default 15;
 alter table users add column if not exists min_score int not null default 7;

@@ -308,7 +308,7 @@ const FitSchema = z.object({
 export async function rateFit(userId: number, runId: number): Promise<{ rated: number; error?: string }> {
   const [apiKey, settings] = await Promise.all([getAnthropicKey(userId), getSettings(userId)]);
   if (!apiKey) return { rated: 0, error: "Add your Anthropic API key in Settings to rate fit." };
-  if (!settings.resume.trim()) return { rated: 0, error: "Paste your resume in Settings to rate fit." };
+  if (!settings.resume.trim()) return { rated: 0, error: "Upload your resume PDF in Settings to rate fit." };
   const rows = (await getRunRows(userId, runId)).filter((r) => r.status === "found" && !r.fit);
   if (!rows.length) return { rated: 0 };
 

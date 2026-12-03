@@ -40,7 +40,7 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
   const cantGenerateReason = !settings.anthropicKeyHint
     ? "Add your Anthropic API key to generate drafts:"
     : !settings.resume.trim()
-      ? "Paste your resume to generate drafts:"
+      ? "Upload your resume PDF to generate drafts:"
       : null;
   const suggestions = new Map(
     await Promise.all(
@@ -101,7 +101,7 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
           !settings.anthropicKeyHint
             ? "Add your Anthropic API key to analyze fit."
             : !settings.resume.trim()
-              ? "Paste your resume to analyze fit."
+              ? "Upload your resume PDF to analyze fit."
               : !job.description
                 ? "This job has no saved description to compare against."
                 : null

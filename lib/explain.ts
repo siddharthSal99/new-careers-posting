@@ -75,7 +75,7 @@ export async function getExplanation(userId: number, jobId: number): Promise<Exp
 export async function explainFit(userId: number, job: JobPage, context: string): Promise<Explanation> {
   const [apiKey, settings] = await Promise.all([getAnthropicKey(userId), getSettings(userId)]);
   if (!apiKey) throw new Error("Add your Anthropic API key in Settings to explain fit.");
-  if (!settings.resume.trim()) throw new Error("Paste your resume in Settings first.");
+  if (!settings.resume.trim()) throw new Error("Upload your resume PDF in Settings first.");
   if (!job.description) throw new Error("This job has no saved description to compare against.");
 
   const client = new Anthropic({ apiKey });

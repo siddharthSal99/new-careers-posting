@@ -1,6 +1,8 @@
 import { activeSessionCount, requireUser } from "@/lib/auth";
 import { encryptionProblem } from "@/lib/crypto";
 import { getSettings } from "@/lib/db";
+import { getResumeInfo } from "@/lib/resume";
+import { ResumeSection } from "./resume-section";
 import {
   changePasswordAction,
   deleteAccountAction,
@@ -16,12 +18,17 @@ export const dynamic = "force-dynamic";
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ saved?: string; welcome?: string }> }) {
   const user = await requireUser();
-  const [s, { saved, welcome }, sessions] = await Promise.all([getSettings(user.id), searchParams, activeSessionCount(user.id)]);
+  const [s, { saved, welcome }, sessions, resume] = await Promise.all([
+    getSettings(user.id),
+    searchParams,
+    activeSessionCount(user.id),
+    getResumeInfo(user.id),
+  ]);
   return (
     <>
       <h1>Settings</h1>
       <p className="muted small">Signed in as {user.email}</p>
-      {welcome && <p className="notice">Welcome! Set your filters and paste your resume, add an Anthropic API key for AI matching, then add companies.</p>}
+      {welcome && <p className="notice">Welcome! Set your filters, upload your resume PDF, add an Anthropic API key for AI matching, then add companies.</p>}
       {saved && <p className="notice">Saved. Filter changes apply to future new jobs and to the Jobs page.</p>}
 
       <h2>Job preferences</h2>
@@ -65,12 +72,20 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           <input type="checkbox" name="remoteOk" defaultChecked={s.remoteOk} /> Also include remote jobs
         </label>
 
-        <label htmlFor="resume">Resume</label>
-        <textarea id="resume" name="resume" defaultValue={s.resume} style={{ minHeight: 260 }} placeholder="Paste your resume as plain text" />
-        <p className="muted small">Used to score jobs with Claude Haiku using your API key below. Contact details aren't needed.</p>
 
         <p><button type="submit">Save preferences</button></p>
       </form>
+
+      <h2>Resume</h2>
+      <ResumeSection
+        fileName={resume.fileName}
+        pages={resume.pages}
+        uploadedAt={resume.uploadedAt?.toISOString() ?? null}
+        text={resume.text}
+        checks={resume.checks}
+        aiCheck={resume.aiCheck}
+        hasKey={!!s.anthropicKeyHint}
+      />
 
       <h2>AI matching</h2>
       <div className="panel">

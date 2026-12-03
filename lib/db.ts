@@ -42,7 +42,11 @@ export async function closeDb() {
 
 export async function getSettings(userId: number): Promise<Settings> {
   const sql = await db();
-  const [r] = await sql`select * from users where id = ${userId}`;
+  // Named columns only: the row also holds the resume PDF, which shouldn't be loaded on every page.
+  const [r] = await sql`
+    select email, digest_email, resume, title_include, title_exclude, locations, remote_ok, digest_max_jobs, min_score,
+           anthropic_key_enc is not null as has_key, anthropic_key_hint
+    from users where id = ${userId}`;
   if (!r) throw new Error(`no user ${userId}`);
   return {
     email: r.digest_email ?? r.email,
@@ -53,15 +57,16 @@ export async function getSettings(userId: number): Promise<Settings> {
     remoteOk: r.remote_ok,
     maxJobs: r.digest_max_jobs,
     minScore: r.min_score,
-    anthropicKeyHint: r.anthropic_key_enc ? r.anthropic_key_hint : null,
+    anthropicKeyHint: r.has_key ? r.anthropic_key_hint : null,
   };
 }
 
-export async function saveSettings(userId: number, s: Omit<Settings, "anthropicKeyHint">) {
+/** Saves preferences. The resume isn't saved here: it comes from the uploaded PDF (app/api/resume). */
+export async function saveSettings(userId: number, s: Omit<Settings, "anthropicKeyHint" | "resume">) {
   const sql = await db();
   await sql`
     update users set
-      digest_email = ${s.email}, resume = ${s.resume},
+      digest_email = ${s.email},
       title_include = ${s.titleInclude}, title_exclude = ${s.titleExclude},
       locations = ${s.locations}, remote_ok = ${s.remoteOk},
       digest_max_jobs = ${s.maxJobs}, min_score = ${s.minScore}
