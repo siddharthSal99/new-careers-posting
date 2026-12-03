@@ -105,3 +105,13 @@ input[type="file"] { display: block; margin: 6px 0; max-width: 100%; }
 .resume-text { margin: 0; height: 720px; overflow: auto; white-space: pre-wrap; word-break: break-word; font-size: 12px; line-height: 1.45;
   border: 1px solid var(--border); border-radius: 8px; padding: 10px; background: var(--bg); }
 @media (max-width: 760px) { .resume-compare { grid-template-columns: 1fr; } .resume-pdf, .resume-text { height: 480px; } }
+.tailor-edit { border: 1px solid var(--border); border-radius: 8px; padding: 10px; margin: 10px 0; }
+.tailor-edit.rejected { opacity: 0.55; }
+.tailor-diff { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.tailor-before, .tailor-after { margin: 0; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-word;
+  border: 1px solid var(--border); border-radius: 6px; padding: 8px; min-height: 90px; }
+.tailor-before { background: var(--chip); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--bad) 50%, transparent); }
+textarea.tailor-after { background: var(--bg); resize: vertical; }
+.tailor-summary { position: sticky; bottom: 0; background: var(--panel); border-top: 1px solid var(--border); padding-top: 8px; margin-top: 8px; }
+.tailor-log { max-height: 180px; overflow: auto; white-space: pre-wrap; font-size: 11px; margin: 6px 0 0; }
+@media (max-width: 640px) { .tailor-diff { grid-template-columns: 1fr; } }

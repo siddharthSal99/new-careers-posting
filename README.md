@@ -75,6 +75,18 @@ Upload the resume PDF you send with applications (Settings > Resume, up to 4 MB)
 
 Accounts that pasted resume text in an earlier version keep using it until a PDF is uploaded.
 
+### Tailoring the resume (LaTeX)
+
+Upload your resume's `.tex` source too (Settings > Resume: a single file that compiles with pdfLaTeX; `\\input{glyphtounicode}` is fine, other `\\input`/`\\include` aren't). Then on a job page, **Tailor resume**:
+
+1. **Suggest edits** (Claude Opus with your key, about 5-10¢): up to 10 edits to the `.tex`, each replacing one exact snippet: summary, bullets, skills order, or cutting a weak bullet. Each shows the reason and the resume line it's based on. Edits may only rephrase and re-emphasize what your resume (or notes you gave Explain this score) says; anything that goes further must be ticked "true" before it counts. It also lists questions about experience the posting values that your resume doesn't show, which it won't write in for you.
+2. Every edit is checked before you see it, and again whenever you change one by hand: it must match your `.tex` exactly once (whitespace aside) and not overlap another; braces must balance as in the original; bare `& % $ # _` are escaped; and commands that do more than format text (`\\input`, `\\write`, `\\def`, `\\usepackage`, …) are refused.
+3. Accept, edit or reject each one. Posting-keyword coverage and the change in length update as you go.
+4. **Build PDF** compiles the tailored `.tex` in your browser with [Siglum](https://github.com/SiglumProject/siglum) (TeX Live in WebAssembly). Your `.tex` isn't sent anywhere; the compiler and TeX packages are downloaded from packages.siglum.org on the first build and cached. The PDF is then checked like an uploaded resume (readability, page count compared with your current resume, keyword coverage as read from the PDF) without being stored.
+5. **Download** the PDF, or the `.tex` to keep in Overleaf.
+
+Only the latest suggestions per job are kept; tailored PDFs aren't stored. The engine's worker is copied into `public/latex/` before `next dev`/`next build` (`scripts/copy-latex-worker.mjs`).
+
 ## Jobs page
 
 - **Filters:** keywords, a company dropdown (with job counts), date posted (past 24 hours, week, or month), and "New today" / "New this week" for jobs that appeared after you started tracking the company (the email's links open this view). "Show non-matching too" includes jobs outside your Settings filters.
@@ -145,6 +157,7 @@ Changing filters affects future new jobs and the Jobs page; it never re-announce
 - `lib/retention.ts`: the 90-day retention window and daily purge
 - `lib/ats/details.ts`: application questions and pay ranges; `lib/job-details.ts`: the job page loader
 - `lib/explain.ts`: the Explain this score analysis
+- `lib/tailor.ts`, `lib/tailor-rules.ts`, `lib/latex-client.ts`: resume tailoring, edit safety rules, in-browser LaTeX compiling
 - `lib/essays.ts`: saved essays and finding related ones; `lib/drafts.ts` and `app/api/essays/generate`: draft generation
 - `lib/discover.ts`, `app/discover/` and `app/api/discover/extract`: Discover
 - `lib/run.ts`: the daily pipeline; `lib/email.ts`: the digest email

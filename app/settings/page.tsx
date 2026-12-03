@@ -85,6 +85,8 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         checks={resume.checks}
         aiCheck={resume.aiCheck}
         hasKey={!!s.anthropicKeyHint}
+        texName={resume.texName}
+        texUploadedAt={resume.texUploadedAt?.toISOString() ?? null}
       />
 
       <h2>AI matching</h2>

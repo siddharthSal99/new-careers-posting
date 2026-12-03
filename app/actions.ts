@@ -11,7 +11,8 @@ import { anthropicKeyContext, db, saveSettings } from "@/lib/db";
 import { deleteEssay, saveJobEssay, updateEssay } from "@/lib/essays";
 import { getJobPage } from "@/lib/job-details";
 import { adoptExplainedScore, explainFit, type Explanation } from "@/lib/explain";
-import { compareResumeWithAi, type AiResumeCheck } from "@/lib/resume";
+import { compareResumeWithAi, getResumeTex, type AiResumeCheck } from "@/lib/resume";
+import { tailorResume, type Tailoring } from "@/lib/tailor";
 import Anthropic from "@anthropic-ai/sdk";
 import { runDaily, type RunSummary } from "@/lib/run";
 import { backfillScores, type BackfillResult } from "@/lib/score-jobs";
@@ -310,6 +311,25 @@ export async function compareResumeAction(): Promise<{ ok: true; check: AiResume
   } catch (e) {
     const err = e as Error;
     console.error(`resume AI check failed for user ${user.id}:`, err.message);
+    return { ok: false, error: err instanceof Anthropic.AuthenticationError ? "Anthropic rejected your API key. Update it in Settings." : err.message.slice(0, 300) };
+  }
+}
+
+// ---------- Tailoring the resume ----------
+
+export type TailorResult = { ok: true; tailoring: Tailoring; tex: string } | { ok: false; error: string };
+
+export async function tailorAction(jobId: number): Promise<TailorResult> {
+  const user = await requireUser();
+  const job = await getJobPage(user.id, Number(jobId));
+  if (!job) return { ok: false, error: "Job not found." };
+  try {
+    const tailoring = await tailorResume(user.id, job);
+    const tex = await getResumeTex(user.id);
+    return { ok: true, tailoring, tex: tex!.tex };
+  } catch (e) {
+    const err = e as Error;
+    console.error(`tailoring failed for user ${user.id}, job ${job.id}:`, err.message);
     return { ok: false, error: err instanceof Anthropic.AuthenticationError ? "Anthropic rejected your API key. Update it in Settings." : err.message.slice(0, 300) };
   }
 }

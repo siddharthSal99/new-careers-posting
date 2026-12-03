@@ -17,6 +17,8 @@ export function ResumeSection({
   checks,
   aiCheck,
   hasKey,
+  texName,
+  texUploadedAt,
 }: {
   fileName: string | null;
   pages: number | null;
@@ -25,6 +27,8 @@ export function ResumeSection({
   checks: ResumeCheck[];
   aiCheck: AiResumeCheck | null;
   hasKey: boolean;
+  texName: string | null;
+  texUploadedAt: string | null;
 }) {
   const router = useRouter();
   const [uploading, setUploading] = useState(false);
@@ -33,6 +37,25 @@ export function ResumeSection({
   const [aiError, setAiError] = useState<string | null>(null);
   const [checking, startCheck] = useTransition();
   const [version, setVersion] = useState(uploadedAt ?? "");
+  const [texUploading, setTexUploading] = useState(false);
+  const [texError, setTexError] = useState<string | null>(null);
+
+  async function uploadTex(file: File) {
+    setTexError(null);
+    setTexUploading(true);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const res = await fetch("/api/resume/tex", { method: "POST", body: form });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error ?? `Upload failed (${res.status})`);
+      router.refresh();
+    } catch (e) {
+      setTexError((e as Error).message);
+    } finally {
+      setTexUploading(false);
+    }
+  }
 
   async function upload(file: File) {
     setError(null);
@@ -85,6 +108,30 @@ export function ResumeSection({
         {uploading ? "Uploading and reading…" : "Up to 4 MB. The text is read the way application tracking systems read it, with no AI. Replacing the PDF updates your fit scores over the next runs."}
       </p>
       {error && <p className="error small">{error}</p>}
+
+      <label htmlFor="resumeTex">LaTeX source (.tex) <span className="muted">(optional, for tailored resumes)</span></label>
+      {texName && (
+        <p className="small" style={{ margin: "2px 0 4px" }}>
+          Using <b>{texName}</b>, uploaded {texUploadedAt && new Date(texUploadedAt).toLocaleString()}. <a href="/api/resume/tex">Download</a>
+        </p>
+      )}
+      <input
+        id="resumeTex"
+        type="file"
+        accept=".tex,text/x-tex,text/plain"
+        disabled={texUploading}
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) uploadTex(f);
+          e.target.value = "";
+        }}
+      />
+      <p className="muted small">
+        {texUploading
+          ? "Uploading…"
+          : "A single .tex file that compiles with pdfLaTeX. On a job page, Tailor resume suggests edits to it and builds a new PDF in your browser. Keep it in sync with the PDF above."}
+      </p>
+      {texError && <p className="error small">{texError}</p>}
 
       {checks.length > 0 && (
         <>
