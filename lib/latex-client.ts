@@ -22,6 +22,11 @@ async function getCompiler(onProgress?: (stage: string, detail: string) => void)
       xzwasmUrl: runtime.xzwasmUrl,
       // Served from this app (copied in by scripts/copy-latex-worker.mjs) rather than resolved by the bundler.
       workerUrl: "/latex/worker.js",
+      // cm-super provides the Type 1 versions of the text-companion fonts (e.g. tcrm1000, used by \textbullet).
+      // The engine defers that bundle and can't recover a missing tcrm* font on its own, because cm-super
+      // ships them under other file names (sfrm*) via a font map. Loading it up front makes the map
+      // available; files are still fetched lazily, so only fonts the resume uses are downloaded.
+      eagerBundles: { pdflatex: ["cm-super"] },
       onProgress,
     }) as unknown as Compiler;
     await compiler.init();
