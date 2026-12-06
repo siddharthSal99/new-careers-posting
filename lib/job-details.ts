@@ -28,6 +28,7 @@ export interface JobPage {
   verdict: string | null;
   reason: string | null;
   blockers: string[] | null;
+  starred: boolean;
   questions: AppQuestion[] | null;
   /** Why the questions couldn't be loaded, if they couldn't. */
   detailsError: string | null;
@@ -43,7 +44,7 @@ export async function getJobPage(userId: number, jobId: number): Promise<JobPage
   const sql = await db();
   const [r] = await sql`
     select j.*, s.id as sub_id, s.name as company, s.created_at as sub_created, c.ats, c.board_token,
-           uj.score, uj.verdict, uj.reason, uj.blockers
+           uj.score, uj.verdict, uj.reason, uj.blockers, uj.starred_at
     from jobs j
     join subscriptions s on s.company_id = j.company_id and s.user_id = ${userId}
     join companies c on c.id = j.company_id
@@ -91,6 +92,7 @@ export async function getJobPage(userId: number, jobId: number): Promise<JobPage
     verdict: r.verdict,
     reason: r.reason,
     blockers: r.blockers,
+    starred: r.starred_at !== null,
     questions: details?.questionsUnavailable ? null : (details?.questions ?? null),
     detailsError,
     questionsUnavailable: details?.questionsUnavailable ?? null,

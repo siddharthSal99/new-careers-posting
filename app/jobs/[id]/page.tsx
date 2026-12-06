@@ -13,6 +13,7 @@ import { saveJobEssayAction } from "../../actions";
 import { FitExplainer } from "./fit-explainer";
 import { TailorPanel } from "./tailor-panel";
 import { JobEssay } from "./job-essay";
+import { StarButton } from "../../star-button";
 
 const refLabel = (e: Essay) => `${e.company}: ${e.question.length > 50 ? `${e.question.slice(0, 50)}…` : e.question}`;
 import { age } from "@/lib/views";
@@ -58,7 +59,10 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
       <p className="small" style={{ marginTop: 0 }}>
         <Link href={`/jobs?company=${job.subscriptionId}`}>← {job.company} jobs</Link>
       </p>
-      <h1 style={{ marginBottom: 4 }}>{job.title}</h1>
+      <h1 style={{ marginBottom: 4, display: "flex", gap: 8, alignItems: "flex-start" }}>
+        <span>{job.title}</span>
+        <StarButton jobId={job.id} starred={job.starred} />
+      </h1>
       <p className="muted" style={{ marginTop: 0 }}>
         {[job.company, job.department, job.location].filter(Boolean).join(" · ")}
       </p>

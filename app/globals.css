@@ -115,3 +115,6 @@ textarea.tailor-after { background: var(--bg); resize: vertical; }
 .tailor-summary { position: sticky; bottom: 0; background: var(--panel); border-top: 1px solid var(--border); padding-top: 8px; margin-top: 8px; }
 .tailor-log { max-height: 180px; overflow: auto; white-space: pre-wrap; font-size: 11px; margin: 6px 0 0; }
 @media (max-width: 640px) { .tailor-diff { grid-template-columns: 1fr; } }
+button.star { background: none; border: none; padding: 0 2px; font-size: 18px; line-height: 1.2; font-weight: 400; color: var(--muted); }
+button.star:hover { color: var(--warn); }
+button.star.on { color: #eab308; }

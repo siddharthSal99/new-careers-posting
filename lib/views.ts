@@ -22,6 +22,7 @@ export interface JobView {
   /** Scored against an older version of the resume. */
   stale: boolean;
   matches: boolean;
+  starred: boolean;
 }
 
 /** A user's open jobs, with whether each passes their current filters (re-evaluated, so filter changes show up here). */
@@ -32,7 +33,7 @@ export async function openJobs(userId: number): Promise<JobView[]> {
   const rows = await sql`
     select j.id, j.company_id, j.title, j.department, j.location, j.is_remote, j.url, j.posted_at, j.first_seen_at,
            j.repost_of, j.first_seen_at <= s.created_at as is_baseline,
-           uj.score, uj.verdict, uj.reason, uj.blockers, uj.scored_resume_hash
+           uj.score, uj.verdict, uj.reason, uj.blockers, uj.scored_resume_hash, uj.starred_at
     from jobs j
     join subscriptions s on s.company_id = j.company_id and s.user_id = ${userId}
     left join user_jobs uj on uj.job_id = j.id and uj.user_id = ${userId}
@@ -58,6 +59,7 @@ export async function openJobs(userId: number): Promise<JobView[]> {
       blockers: r.blockers,
       stale: r.score !== null && r.scored_resume_hash !== hash,
       matches: applyFilters({ title: r.title, department: r.department, location: r.location, isRemote: r.is_remote }, settings, s.departments).pass,
+      starred: r.starred_at !== null,
     };
   });
 }
