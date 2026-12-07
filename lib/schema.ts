@@ -148,6 +148,9 @@ create table if not exists user_jobs (
 alter table user_jobs add column if not exists explanation jsonb;
 -- added later: the latest resume-tailoring suggestions for this job (lib/tailor.ts); tailored PDFs aren't stored
 alter table user_jobs add column if not exists tailoring jsonb;
+-- added later: when the user starred this job (null = not starred); starred jobs are kept past the retention window
+alter table user_jobs add column if not exists starred_at timestamptz;
+create index if not exists user_jobs_starred_idx on user_jobs (user_id, starred_at desc) where starred_at is not null;
 
 -- A user's saved answer to an application question. Keeps its own copy of the question, company and job title,
 -- so it stays useful (e.g. as a reference for new drafts) after the job itself is deleted.

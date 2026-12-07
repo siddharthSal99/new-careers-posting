@@ -10,6 +10,7 @@ import { encryptSecret } from "@/lib/crypto";
 import { anthropicKeyContext, db, saveSettings } from "@/lib/db";
 import { deleteEssay, saveJobEssay, updateEssay } from "@/lib/essays";
 import { getJobPage } from "@/lib/job-details";
+import { setStarred } from "@/lib/stars";
 import { adoptExplainedScore, explainFit, type Explanation } from "@/lib/explain";
 import { compareResumeWithAi, getResumeTex, type AiResumeCheck } from "@/lib/resume";
 import { tailorResume, type Tailoring } from "@/lib/tailor";
@@ -269,6 +270,19 @@ export async function deleteEssayAction(essayId: number) {
   const user = await requireUser();
   await deleteEssay(user.id, Number(essayId));
   revalidatePath("/essays");
+}
+
+// ---------- Starred jobs ----------
+
+export async function setStarredAction(jobId: number, starred: boolean): Promise<{ ok: boolean }> {
+  const user = await requireUser();
+  const ok = await setStarred(user.id, Number(jobId), Boolean(starred));
+  if (ok) {
+    revalidatePath("/starred");
+    revalidatePath("/jobs");
+    revalidatePath(`/jobs/${Number(jobId)}`);
+  }
+  return { ok };
 }
 
 // ---------- Explaining a fit score ----------
