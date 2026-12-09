@@ -63,8 +63,11 @@ export default async function Home() {
                   return (
                     <tr key={c.id}>
                       <td style={{ paddingLeft: 16 }}>
-                        <a href={c.sourceUrl} target="_blank" rel="noreferrer">{c.name}</a>
-                        <div className="muted small">{ATS_LABEL[c.ats]} · {c.boardToken} · {c.departments.length ? `${c.departments.length} departments` : "all departments"}</div>
+                        <Link href={`/jobs?company=${c.id}`}>{c.name}</Link>
+                        <div className="muted small">
+                          {ATS_LABEL[c.ats]} · {c.boardToken} · {c.departments.length ? `${c.departments.length} departments` : "all departments"} ·{" "}
+                          <a href={c.sourceUrl} target="_blank" rel="noreferrer">careers page ↗</a>
+                        </div>
                         {c.lastError && <div className="small error">Failing ({c.consecutiveFailures}×): {c.lastError}</div>}
                         <details className="small" style={{ marginTop: 4 }}>
                           <summary className="muted">Edit</summary>
