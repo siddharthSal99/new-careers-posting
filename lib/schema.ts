@@ -171,21 +171,56 @@ create table if not exists essays (
 create unique index if not exists essays_job_question_idx on essays (user_id, job_id, question_key) where job_id is not null;
 create index if not exists essays_user_idx on essays (user_id, updated_at desc);
 
--- Discover: a batch of companies (e.g. read from a screenshot) checked for job boards and matching roles.
-create table if not exists discovery_runs (
+-- The first Discover (companies read from screenshots), replaced by the company scout below.
+drop table if exists discovery_rows;
+drop table if exists discovery_runs;
+
+-- Company scout settings (see lib/scout.ts). Stage keys are in lib/scout-criteria.ts; null means "not used".
+alter table users add column if not exists scout_min_stage text default 'c';
+alter table users add column if not exists scout_min_valuation bigint default 1000000000;
+alter table users add column if not exists scout_weekly boolean not null default false;
+-- monthly limit on what the scout spends on the user's API key, in cents
+alter table users add column if not exists scout_monthly_cap_cents int not null default 200;
+alter table users add column if not exists scout_last_weekly_at timestamptz;
+
+-- Everything the scout spends on a user's API key: scans, web searches for job boards, fit ratings.
+create table if not exists scout_runs (
   id serial primary key,
   user_id int not null references users(id) on delete cascade,
-  created_at timestamptz not null default now()
+  -- backfill (companies already at the user's level) | recent (newly funded) | weekly | board_search | fit
+  kind text not null,
+  started_at timestamptz not null default now(),
+  finished_at timestamptz,
+  searches int not null default 0,
+  input_tokens int not null default 0,
+  output_tokens int not null default 0,
+  cost_cents numeric(10, 3) not null default 0,
+  -- companies returned by the search, and how many were new and qualified
+  found int,
+  added int,
+  error text
 );
-create table if not exists discovery_rows (
+create index if not exists scout_runs_user_idx on scout_runs (user_id, started_at desc);
+
+-- Companies the scout found for a user. Kept (not purged) so dismissed companies never come back.
+create table if not exists scout_companies (
   id serial primary key,
-  run_id int not null references discovery_runs(id) on delete cascade,
   user_id int not null references users(id) on delete cascade,
-  position int not null default 0,
+  run_id int references scout_runs(id) on delete set null,
+  -- lowercased name without punctuation or suffixes like "Inc" or "AI", for spotting repeats
+  name_key text not null,
   name text not null,
-  -- careers URL shown in the screenshot, if any
-  url_hint text,
-  -- pending | found | not_found | unsupported | error
+  website text,
+  stage text,
+  last_round text,
+  round_amount text,
+  valuation_usd bigint,
+  announced text,
+  ai_reason text,
+  sources text[] not null default '{}',
+  -- new | tracked | dismissed
+  state text not null default 'new',
+  -- job board: pending | found | not_found | unsupported | error
   status text not null default 'pending',
   ats text,
   board_token text,
@@ -204,10 +239,10 @@ create table if not exists discovery_rows (
   excerpt text,
   error text,
   searched boolean not null default false,
-  tracked boolean not null default false,
-  updated_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (user_id, name_key)
 );
-create index if not exists discovery_rows_run_idx on discovery_rows (run_id, position);
 
 create table if not exists runs (
   id serial primary key,
