@@ -41,7 +41,7 @@ Daily checks call only the boards' public JSON APIs, never the company's own web
 
 4. Open the app, **sign up**, fill in **Settings** (preferences, resume, and optionally an Anthropic API key), and add companies.
 
-The daily check is scheduled in `vercel.json` (`0 14 * * *`, i.e. 14:00 UTC). On Vercel's Hobby plan, cron jobs run at most once a day and may fire at any point within the scheduled hour. The cron route and the home and Jobs pages set `maxDuration = 300`; if your plan rejects that, lower it in `app/api/cron/daily/route.ts`, `app/page.tsx` and `app/jobs/page.tsx`. One run handles everyone, so with many users each person gets a smaller share of the scoring time; unscored jobs carry over to the next day.
+The daily check is scheduled in `vercel.json` (`0 14 * * *`, i.e. 14:00 UTC). On Vercel's Hobby plan, cron jobs run at most once a day and may fire at any point within the scheduled hour. A second cron job (`/api/cron/scout`, 13:00 UTC) runs Discover's weekly scans. The cron routes and the home, Jobs and Discover pages set `maxDuration = 300`; if your plan rejects that, lower it in `app/api/cron/daily/route.ts`, `app/api/cron/scout/route.ts`, `app/page.tsx`, `app/jobs/page.tsx` and `app/discover/page.tsx`. One run handles everyone, so with many users each person gets a smaller share of the scoring time; unscored jobs carry over to the next day.
 
 ### Upgrading from the single-user version
 
@@ -108,23 +108,23 @@ Clicking a job (in the app or in the daily email) opens its page in the app: sal
 
 ## Discover
 
-The tracker monitors companies you've chosen; **Discover** helps you find new ones. Upload (or paste) up to 5 screenshots of a list of companies, such as a LinkedIn post of startups that are hiring:
+The tracker monitors companies you've chosen; **Discover** finds new ones: AI companies that have reached the funding level you set. It uses Claude Sonnet with web search on your own Anthropic API key.
 
-1. **Read** (Claude Haiku, under 1¢): the company names, and careers URLs if shown, are pulled out of the images.
-2. **Pick:** you get a checklist. Companies you already track are unticked, and you can edit names, untick or add companies. Nothing else runs until you click **Check**.
-3. **Find boards (free):** each company's Greenhouse, Ashby or Lever board is found from its URL or by trying likely board names built from its name. Matching roles are counted against your Settings filters (title keywords and locations). A board found only by guessing is flagged if its job descriptions don't mention the company, since it may belong to a different company with the same name.
-4. **Search the web (optional, about 2-4¢ each):** for companies not found, one Claude Sonnet web search finds the careers page; the result is then checked like a pasted URL. Addresses on private or internal networks are ignored.
-5. **Rate fit (one Claude Haiku call per batch, about 1-3¢):** a strong / possible / weak rating with a one-line note, based on your resume, each company's matching roles and a short description excerpt.
-6. **Track** adds a company to the tracker with the usual engineering departments pre-selected.
+- **Criteria:** a minimum funding stage (Pre-seed through Series F or later, or Public) and/or a minimum valuation. A company qualifies if it meets **either** one; a stage includes every later one (Series D means D, E, F+ and public). Only AI-native companies are included (the core product is built on AI, in any industry), and Big Tech is left out. The app checks the stage and valuation itself rather than trusting the model, and skips companies you already track, have dismissed or have already been shown.
+- **Find more existing companies** (the first run, and again for more): companies already at your level, whenever they raised. Up to 25 per run, about $0.50–$1.50.
+- **Find newly funded companies:** rounds announced since the last scan (at least a week, at most 30 days back), searching only funding-news sites with at most 5 searches, about $0.15–$0.30.
+- **Weekly scan (off by default):** every Monday (UTC), the newly funded search runs on its own and emails you any new companies, separately from the daily digest. It's skipped once the month's spending reaches your **monthly limit** (default $2, editable on the page). The buttons always run, and every scan shows what it cost.
+- For each company found: its Greenhouse, Ashby or Lever board is found for free from its website or name (a board found only by guessing is flagged if it may belong to a different company), its roles are checked against your Settings filters, and one Claude Haiku call rates the fit with your resume. **Search for job board** (a few web searches, about 3–5¢) finds boards the free step missed; the weekly scan never does this on its own.
+- **Track** adds a company to the tracker with the usual engineering departments pre-selected; **Dismiss** hides it for good (restore it from the Dismissed tab).
 
-All AI steps use your own API key. Results are saved, so you can leave and come back; discoveries are deleted after 90 days.
+Costs are worked out from what the API reports (tokens and searches at list prices) and shown on the page. Valuations are often not public, so a company without one qualifies on stage alone. Scheduled scans run from a second cron job (`/api/cron/scout`, daily at 13:00 UTC; each user's scan only runs when due).
 
 ## Data retention
 
 To keep the database small, and because older postings are more likely to be stale:
 
 - Jobs posted more than 90 days ago (by the date on the company's job board) are never stored, even if they're still open. Adding a company shows how many open jobs that skips.
-- Each daily run first deletes stored jobs that have passed 90 days since posting, together with every user's scores for them, plus closed jobs removed more than 90 days ago, run logs and Discover results older than 90 days, and expired login sessions.
+- Each daily run first deletes stored jobs that have passed 90 days since posting, together with every user's scores for them, plus closed jobs removed more than 90 days ago, run logs and Discover spending logs older than 90 days (companies Discover found are kept, so dismissed ones stay hidden), and expired login sessions.
 - A job with no posting date is kept while it's open, since deleting it would make it look new the next time the board is fetched. It's deleted 90 days after it closes.
 - Starred jobs are never deleted, so your Starred list doesn't lose entries (unstar a job to let it be cleaned up).
 
@@ -162,7 +162,7 @@ Changing filters affects future new jobs and the Jobs page; it never re-announce
 - `lib/explain.ts`: the Explain this score analysis
 - `lib/tailor.ts`, `lib/tailor-rules.ts`, `lib/latex-client.ts`: resume tailoring, edit safety rules, in-browser LaTeX compiling
 - `lib/essays.ts`: saved essays and finding related ones; `lib/drafts.ts` and `app/api/essays/generate`: draft generation
-- `lib/discover.ts`, `app/discover/` and `app/api/discover/extract`: Discover
+- `lib/scout.ts`, `lib/scout-criteria.ts`, `lib/scout-spend.ts`, `lib/discover.ts` and `app/discover/`: Discover (the company scout)
 - `lib/run.ts`: the daily pipeline; `lib/email.ts`: the digest email
 - `lib/auth.ts`: accounts and sessions; `lib/crypto.ts`: password hashing and API-key encryption
 - `lib/schema.ts`: database schema

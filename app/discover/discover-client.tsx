@@ -1,28 +1,21 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
-import type { DiscoveryRow } from "@/lib/discover";
-import { discoverRowAction, rateFitAction, searchRowAction, startDiscoveryAction, trackRowAction } from "./actions";
+import { useActionState, useEffect, useRef, useState } from "react";
+import type { ScoutCompany } from "@/lib/discover";
+import { formatUsd, STAGES, stageLabel, VALUATIONS, type Stage } from "@/lib/scout-criteria";
+import {
+  dismissAction,
+  findBoardAction,
+  rateFitAction,
+  saveScoutSettingsAction,
+  scanAction,
+  searchBoardAction,
+  trackAction,
+  type SettingsState,
+} from "./actions";
 
-type Candidate = { name: string; url: string | null; picked: boolean; tracked: boolean };
-
-/** Shrinks a screenshot before upload: smaller and faster, still easily readable. */
-async function shrink(file: File): Promise<Blob> {
-  try {
-    const bmp = await createImageBitmap(file);
-    const scale = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
-    if (scale === 1 && file.size < 1_500_000) return file;
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(bmp.width * scale);
-    canvas.height = Math.round(bmp.height * scale);
-    canvas.getContext("2d")!.drawImage(bmp, 0, 0, canvas.width, canvas.height);
-    return await new Promise<Blob>((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error("resize failed"))), "image/jpeg", 0.85));
-  } catch {
-    return file;
-  }
-}
+const dollars = (cents: number) => `$${(cents / 100).toFixed(2)}`;
 
 async function mapLimit<T>(items: T[], limit: number, fn: (item: T) => Promise<void>) {
   let next = 0;
@@ -31,33 +24,88 @@ async function mapLimit<T>(items: T[], limit: number, fn: (item: T) => Promise<v
   }));
 }
 
-const FIT_ORDER = { strong: 0, possible: 1, weak: 2 } as const;
-const fitRank = (r: DiscoveryRow) => (r.status === "found" ? (r.fit ? FIT_ORDER[r.fit] : 3) : 10);
+// ---------- Criteria, weekly scan and spending limit ----------
 
-export function DiscoverClient({
-  run,
-  runs,
-  trackedNames,
-  hasKey,
-  hasResume,
-  aiProblem,
-}: {
-  run: { id: number; rows: DiscoveryRow[] } | null;
-  runs: { id: number; createdAt: string; companies: number; found: number }[];
-  trackedNames: string[];
+export function ScoutSettingsForm({ settings, monthCents, lastScan }: {
+  settings: { minStage: Stage | null; minValuation: number | null; weekly: boolean; monthlyCapCents: number };
+  monthCents: number;
+  lastScan: { kind: string; startedAt: string; searches: number; cents: number; added: number | null; error: string | null } | null;
+}) {
+  const [state, action, pending] = useActionState<SettingsState, FormData>(saveScoutSettingsAction, null);
+  const overCap = monthCents >= settings.monthlyCapCents;
+  return (
+    <form action={action} className="panel">
+      <div className="filters" style={{ marginBottom: 0 }}>
+        <div className="filter-field">
+          <label htmlFor="minStage">Minimum stage</label>
+          <select id="minStage" name="minStage" defaultValue={settings.minStage ?? ""}>
+            <option value="">Not used</option>
+            {STAGES.map((s) => <option key={s.key} value={s.key}>{s.key === "public" || s.key === "f_plus" ? s.label : `${s.label} or later`}</option>)}
+          </select>
+        </div>
+        <div className="filter-field">
+          <label htmlFor="minValuation">Or minimum valuation</label>
+          <select id="minValuation" name="minValuation" defaultValue={settings.minValuation ?? ""}>
+            <option value="">Not used</option>
+            {VALUATIONS.map((v) => <option key={v} value={v}>{formatUsd(v)} or more</option>)}
+          </select>
+        </div>
+        <div className="filter-field" style={{ flex: "0 1 150px" }}>
+          <label htmlFor="cap">Monthly limit ($)</label>
+          <input id="cap" name="cap" type="number" min={0} max={100} step={0.5} defaultValue={settings.monthlyCapCents / 100} />
+        </div>
+      </div>
+      <p className="muted small" style={{ margin: "6px 0 0" }}>
+        A company qualifies if it meets either one. Only AI-native companies are included; Big Tech is left out.
+      </p>
+      <label className="inline" style={{ marginTop: 12 }}>
+        <input type="checkbox" name="weekly" defaultChecked={settings.weekly} />
+        Scan for newly funded companies every Monday and email me what's new
+      </label>
+      <div className="row small" style={{ marginTop: 12, gap: 12 }}>
+        <button type="submit" disabled={pending}>{pending ? "Saving…" : "Save"}</button>
+        {state?.ok && <span>{state.ok}</span>}
+        {state?.error && <span className="error">{state.error}</span>}
+      </div>
+      <p className="small" style={{ marginBottom: 0 }}>
+        <span className={overCap ? "error" : "muted"}>
+          Spent this month: {dollars(monthCents)} of your {dollars(settings.monthlyCapCents)} limit
+          {overCap && settings.weekly ? " — the weekly scan is paused until next month" : ""}.
+        </span>{" "}
+        {lastScan && (
+          <span className="muted">
+            Last scan ({new Date(lastScan.startedAt).toLocaleDateString()}): {lastScan.searches} searches, {dollars(lastScan.cents)}
+            {lastScan.error ? `, failed: ${lastScan.error}` : `, ${lastScan.added ?? 0} new`}.
+          </span>
+        )}
+        <br />
+        <span className="muted">The limit stops the weekly scan; the buttons below always run, and show what they cost.</span>
+      </p>
+    </form>
+  );
+}
+
+// ---------- Companies ----------
+
+const FIT_ORDER = { strong: 0, possible: 1, weak: 2 } as const;
+
+export function CompanyList({ tab, initial, hasKey, hasResume, hasBackfilled }: {
+  tab: "new" | "tracked" | "dismissed";
+  initial: ScoutCompany[];
   hasKey: boolean;
   hasResume: boolean;
-  aiProblem: string | null;
+  hasBackfilled: boolean;
 }) {
   const router = useRouter();
-  const [rows, setRows] = useState<DiscoveryRow[]>(run?.rows ?? []);
+  const [rows, setRows] = useState(initial);
   const [busy, setBusy] = useState<Set<number>>(new Set());
   const [phase, setPhase] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const started = useRef(false);
+  const resumed = useRef(false);
 
-  const replace = (r: DiscoveryRow | null) => {
-    if (r) setRows((prev) => prev.map((x) => (x.id === r.id ? r : x)));
+  const replace = (c: ScoutCompany | null) => {
+    if (c) setRows((prev) => prev.map((x) => (x.id === c.id ? c : x)));
   };
   const withBusy = async (id: number, fn: () => Promise<void>) => {
     setBusy((b) => new Set(b).add(id));
@@ -72,282 +120,197 @@ export function DiscoverClient({
     }
   };
 
-  async function rate() {
-    if (!hasKey || !hasResume) return;
-    setPhase("Rating fit against your resume…");
-    const res = await rateFitAction(run!.id);
-    if (res.error) setError(res.error);
+  /** Finds boards (free), then rates fit for everything found (one cheap call). */
+  async function checkCompanies(ids: number[]) {
+    if (ids.length) {
+      setPhase(`Finding job boards for ${ids.length} compan${ids.length === 1 ? "y" : "ies"}…`);
+      await mapLimit(ids, 3, (id) => withBusy(id, async () => replace(await findBoardAction(id))));
+    }
+    if (hasKey && hasResume) {
+      setPhase("Rating fit with your resume…");
+      const r = await rateFitAction();
+      if (r.error) setError(r.error);
+    }
     setPhase(null);
     router.refresh();
   }
 
-  // Check every company still pending (a new run, or one left part-way), then rate fit once.
+  // Companies left half-checked (e.g. the page was closed mid-scan) are picked up again.
   useEffect(() => {
-    if (!run || started.current) return;
-    const pending = run.rows.filter((r) => r.status === "pending");
-    const unrated = run.rows.some((r) => r.status === "found" && !r.fit);
-    if (!pending.length && !unrated) return;
-    started.current = true;
-    (async () => {
-      if (pending.length) {
-        setPhase(`Finding job boards… 0 of ${pending.length}`);
-        let done = 0;
-        await mapLimit(pending, 3, async (r) =>
-          withBusy(r.id, async () => {
-            replace(await discoverRowAction(r.id));
-            setPhase(`Finding job boards… ${++done} of ${pending.length}`);
-          }),
-        );
-      }
-      await rate();
-    })();
+    if (resumed.current || tab !== "new") return;
+    resumed.current = true;
+    const pending = initial.filter((c) => c.status === "pending").map((c) => c.id);
+    if (pending.length) void checkCompanies(pending);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [run]);
+  }, []);
 
-  async function search(ids: number[]) {
-    setPhase(`Searching the web… 0 of ${ids.length}`);
-    let done = 0;
-    await mapLimit(ids, 2, async (id) =>
-      withBusy(id, async () => {
-        replace(await searchRowAction(id));
-        setPhase(`Searching the web… ${++done} of ${ids.length}`);
-      }),
-    );
-    await rate();
+  async function scan(mode: "recent" | "backfill") {
+    setError(null);
+    setMessage(null);
+    setPhase(mode === "recent" ? "Searching funding news (usually 1–2 minutes)…" : "Searching for companies at your level (usually 1–3 minutes)…");
+    try {
+      const r = await scanAction(mode);
+      if (!r.ok) {
+        setError(r.error);
+        setPhase(null);
+        return;
+      }
+      setMessage(
+        `${r.added.length} new compan${r.added.length === 1 ? "y" : "ies"} (${r.found} reported, the rest were known or didn't meet your criteria). ` +
+          `${r.searches} searches, about ${dollars(r.cents)}.`,
+      );
+      setRows((prev) => [...r.added, ...prev]);
+      await checkCompanies(r.added.map((c) => c.id));
+    } catch (e) {
+      setError((e as Error).message);
+      setPhase(null);
+    }
   }
 
-  if (!run) return <NewDiscovery runs={runs} trackedNames={trackedNames} hasKey={hasKey} aiProblem={aiProblem} />;
-
-  const sorted = [...rows].sort((a, b) => fitRank(a) - fitRank(b) || (b.matching ?? -1) - (a.matching ?? -1));
-  const searchable = rows.filter((r) => r.status === "not_found" && !r.searched).map((r) => r.id);
-  const found = rows.filter((r) => r.status === "found").length;
+  const sorted = [...rows].sort(
+    (a, b) =>
+      (a.status === "found" ? (a.fit ? FIT_ORDER[a.fit] : 3) : 10) - (b.status === "found" ? (b.fit ? FIT_ORDER[b.fit] : 3) : 10) ||
+      b.createdAt.valueOf() - a.createdAt.valueOf(),
+  );
+  // Rows stay put when tracked or dismissed (with their new status) until the page is reloaded.
+  const visible = sorted;
 
   return (
     <>
-      <div className="row small" style={{ marginBottom: 8 }}>
-        <Link href="/discover?new=1">+ New discovery</Link>
-        {runs.length > 1 && (
-          <select
-            value={run.id}
-            onChange={(e) => router.push(`/discover?run=${e.target.value}`)}
-            style={{ width: "auto", marginLeft: "auto", fontSize: 13, padding: "4px 8px" }}
-            aria-label="Earlier discoveries"
-          >
-            {runs.map((r) => (
-              <option key={r.id} value={r.id}>
-                {new Date(r.createdAt).toLocaleDateString()} · {r.companies} companies, {r.found} found
-              </option>
-            ))}
-          </select>
-        )}
-      </div>
-      <p className="small">
-        {found} of {rows.length} companies have a job board the tracker supports.
-        {phase && <span className="muted"> {phase}</span>}
-      </p>
-      {aiProblem && <p className="notice small">{aiProblem} <Link href="/settings">Settings</Link></p>}
-      {searchable.length > 0 && hasKey && !phase && (
-        <p>
-          <button type="button" className="secondary" onClick={() => search(searchable)}>
-            Search the web for the {searchable.length} not found
-          </button>{" "}
-          <span className="muted small">about 2–4¢ each, billed to your API key</span>
-        </p>
+      {tab === "new" && (
+        <div className="row" style={{ marginBottom: 8 }}>
+          <button type="button" onClick={() => scan("backfill")} disabled={!hasKey || !!phase}>
+            {hasBackfilled ? "Find more existing companies" : "Find companies (first run)"}
+          </button>
+          <button type="button" className="secondary" onClick={() => scan("recent")} disabled={!hasKey || !!phase}>
+            Find newly funded companies
+          </button>
+          <span className="muted small">Existing: up to 25 companies, about $0.50–$1.50. Newly funded: last few weeks, about $0.15–$0.30.</span>
+        </div>
       )}
+      {phase && <p className="small"><b>{phase}</b></p>}
+      {message && <p className="small">{message}</p>}
       {error && <p className="error small">{error}</p>}
 
-      <div className="panel" style={{ padding: 0, overflowX: "auto" }}>
-        <table>
-          <thead>
-            <tr>
-              <th style={{ paddingLeft: 16 }}>Company</th>
-              <th>Roles</th>
-              <th>Fit</th>
-              <th style={{ paddingRight: 16 }}></th>
-            </tr>
-          </thead>
-          <tbody>
-            {sorted.map((r) => (
-              <Row key={r.id} r={r} busy={busy.has(r.id)} canSearch={hasKey && !phase}
-                onSearch={() => search([r.id])}
-                onRetry={() => withBusy(r.id, async () => { replace(await discoverRowAction(r.id)); })}
-                onTrack={() =>
-                  withBusy(r.id, async () => {
-                    const res = await trackRowAction(r.id);
-                    if (res.ok) replace(res.row);
-                    else setError(res.error);
-                  })
-                }
-              />
-            ))}
-          </tbody>
-        </table>
-      </div>
+      {visible.length === 0 ? (
+        <div className="panel muted small">
+          {tab === "new" ? "No new companies. Run a search above." : tab === "tracked" ? "No tracked companies from Discover yet." : "Nothing dismissed."}
+        </div>
+      ) : (
+        <div className="panel" style={{ padding: 0, overflowX: "auto" }}>
+          <table>
+            <thead>
+              <tr>
+                <th style={{ paddingLeft: 16 }}>Company</th>
+                <th>Funding</th>
+                <th>Roles</th>
+                <th>Fit</th>
+                <th style={{ paddingRight: 16 }}></th>
+              </tr>
+            </thead>
+            <tbody>
+              {visible.map((c) => (
+                <Row
+                  key={c.id}
+                  c={c}
+                  busy={busy.has(c.id)}
+                  canSearch={hasKey && !phase}
+                  onSearch={() => withBusy(c.id, async () => replace(await searchBoardAction(c.id)))}
+                  onRetry={() => withBusy(c.id, async () => replace(await findBoardAction(c.id)))}
+                  onTrack={() =>
+                    withBusy(c.id, async () => {
+                      const res = await trackAction(c.id);
+                      if (res.ok) replace(res.company);
+                      else setError(res.error);
+                    })
+                  }
+                  onDismiss={(d) => withBusy(c.id, async () => replace(await dismissAction(c.id, d)))}
+                />
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </>
   );
 }
 
-function Row({ r, busy, canSearch, onSearch, onRetry, onTrack }: {
-  r: DiscoveryRow; busy: boolean; canSearch: boolean; onSearch: () => void; onRetry: () => void; onTrack: () => void;
+function Row({ c, busy, canSearch, onSearch, onRetry, onTrack, onDismiss }: {
+  c: ScoutCompany;
+  busy: boolean;
+  canSearch: boolean;
+  onSearch: () => void;
+  onRetry: () => void;
+  onTrack: () => void;
+  onDismiss: (dismissed: boolean) => void;
 }) {
-  const link = r.boardUrl ?? r.careersUrl;
+  const board = c.boardUrl ?? c.careersUrl;
   return (
-    <tr>
-      <td style={{ paddingLeft: 16 }}>
-        <b>{r.name}</b>
+    <tr style={c.state === "dismissed" ? { opacity: 0.55 } : undefined}>
+      <td style={{ paddingLeft: 16, maxWidth: 300 }}>
+        {c.website ? <a href={c.website} target="_blank" rel="noreferrer"><b>{c.name}</b></a> : <b>{c.name}</b>}
+        {c.aiReason && <div className="small">{c.aiReason}</div>}
         <div className="muted small">
-          {r.status === "pending" && (busy ? "Checking…" : "Waiting")}
-          {r.status === "found" && (
+          {c.status === "pending" && (busy ? "Finding job board…" : "Job board not checked yet")}
+          {c.status === "found" && (
             <>
-              <a href={link!} target="_blank" rel="noreferrer">{r.ats === "greenhouse" ? "Greenhouse" : r.ats === "ashby" ? "Ashby" : "Lever"} board ↗</a>
-              {r.how === "search" && " · found by web search"}
+              <a href={board!} target="_blank" rel="noreferrer">{c.ats === "greenhouse" ? "Greenhouse" : c.ats === "ashby" ? "Ashby" : "Lever"} board ↗</a>
+              {c.how === "search" && " · found by web search"}
             </>
           )}
-          {r.status === "not_found" && (busy ? "Searching the web…" : r.searched ? "No careers page found" : "No supported job board found")}
-          {r.status === "unsupported" && (
+          {c.status === "not_found" && (busy ? "Searching the web…" : c.searched ? "No careers page found" : "No supported job board found")}
+          {c.status === "unsupported" && (
             <>
-              {r.careersUrl && <a href={r.careersUrl} target="_blank" rel="noreferrer">Careers page ↗</a>} · uses a job board the tracker doesn't support
+              {c.careersUrl && <a href={c.careersUrl} target="_blank" rel="noreferrer">Careers page ↗</a>} · uses a job board the tracker doesn't support
             </>
           )}
-          {r.status === "error" && <span className="error">Couldn't check: {r.error}</span>}
+          {c.status === "error" && <span className="error">Couldn't check: {c.error}</span>}
         </div>
-        {r.status === "found" && r.verified === false && (
+        {c.status === "found" && c.verified === false && (
           <div className="small" style={{ color: "var(--warn)" }}>Guessed from the name and may be a different company. Check the board.</div>
         )}
-        {r.status !== "found" && r.error && r.status !== "error" && <div className="small muted">{r.error}</div>}
+        {c.status !== "found" && c.status !== "error" && c.error && <div className="small muted">{c.error}</div>}
       </td>
       <td className="small">
-        {r.status === "found" ? (
+        <div>{c.lastRound && c.stage !== "public" && c.lastRound.toLowerCase() !== stageLabel(c.stage).toLowerCase() ? `${stageLabel(c.stage)} (${c.lastRound})` : stageLabel(c.stage)}</div>
+        {c.roundAmount && <div className="muted">Raised {c.roundAmount}</div>}
+        {c.valuationUsd !== null && <div className="muted">Valued at {formatUsd(c.valuationUsd)}</div>}
+        {c.announced && <div className="muted">{c.announced}</div>}
+        {c.sources.length > 0 && (
+          <div>
+            {c.sources.map((s, i) => (
+              <a key={s} href={s} target="_blank" rel="noreferrer" style={{ marginRight: 6 }}>source{c.sources.length > 1 ? ` ${i + 1}` : ""} ↗</a>
+            ))}
+          </div>
+        )}
+      </td>
+      <td className="small">
+        {c.status === "found" ? (
           <>
-            <b>{r.matching}</b> of {r.openJobs} match your filters
-            {r.topTitles.length > 0 && <div className="muted">{r.topTitles.slice(0, 3).join(" · ")}</div>}
-            {r.topLocations.length > 0 && <div className="muted">{r.topLocations.join(" · ")}</div>}
+            <b>{c.matching}</b> of {c.openJobs} match your filters
+            {c.topTitles.length > 0 && <div className="muted">{c.topTitles.slice(0, 3).join(" · ")}</div>}
+            {c.topLocations.length > 0 && <div className="muted">{c.topLocations.join(" · ")}</div>}
           </>
         ) : (
           "—"
         )}
       </td>
-      <td className="small" style={{ maxWidth: 280 }}>
-        {r.fit && <span className={`chip ${r.fit === "strong" ? "good" : r.fit === "weak" ? "bad" : "warn"}`}>{r.fit}</span>}
-        {r.fitNote && (r.fit || r.status === "unsupported") && <div>{r.fitNote}</div>}
+      <td className="small" style={{ maxWidth: 220 }}>
+        {c.fit && <span className={`chip ${c.fit === "strong" ? "good" : c.fit === "weak" ? "bad" : "warn"}`}>{c.fit}</span>}
+        {c.fit && c.fitNote && <div>{c.fitNote}</div>}
       </td>
       <td style={{ paddingRight: 16, whiteSpace: "nowrap" }}>
-        {r.status === "found" &&
-          (r.tracked ? <span className="chip good">Tracking</span> : <button type="button" onClick={onTrack} disabled={busy}>{busy ? "Adding…" : "Track"}</button>)}
-        {r.status === "not_found" && !r.searched && canSearch && (
-          <button type="button" className="secondary" onClick={onSearch} disabled={busy}>Search the web</button>
-        )}
-        {r.status === "error" && <button type="button" className="secondary" onClick={onRetry} disabled={busy}>Retry</button>}
+        <div className="row" style={{ flexDirection: "column", alignItems: "stretch", gap: 6 }}>
+          {c.state === "tracked" && <span className="chip good">Tracking</span>}
+          {c.state === "new" && c.status === "found" && <button type="button" onClick={onTrack} disabled={busy}>{busy ? "Adding…" : "Track"}</button>}
+          {c.state === "new" && c.status === "not_found" && !c.searched && canSearch && (
+            <button type="button" className="secondary" onClick={onSearch} disabled={busy} title="A few web searches, about 3–5¢">Search for job board</button>
+          )}
+          {c.status === "error" && <button type="button" className="secondary" onClick={onRetry} disabled={busy}>Retry</button>}
+          {c.state === "new" && <button type="button" className="danger" onClick={() => onDismiss(true)} disabled={busy}>Dismiss</button>}
+          {c.state === "dismissed" && <button type="button" className="secondary" onClick={() => onDismiss(false)} disabled={busy}>Restore</button>}
+        </div>
       </td>
     </tr>
-  );
-}
-
-function NewDiscovery({ runs, trackedNames, hasKey, aiProblem }: {
-  runs: { id: number; createdAt: string; companies: number; found: number }[]; trackedNames: string[]; hasKey: boolean; aiProblem: string | null;
-}) {
-  const router = useRouter();
-  const [files, setFiles] = useState<File[]>([]);
-  const [candidates, setCandidates] = useState<Candidate[] | null>(null);
-  const [extra, setExtra] = useState("");
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const isTracked = (name: string) => trackedNames.includes(name.trim().toLowerCase());
-
-  // Paste a screenshot straight onto the page.
-  useEffect(() => {
-    const onPaste = (e: ClipboardEvent) => {
-      const imgs = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith("image/"));
-      if (imgs.length) setFiles((f) => [...f, ...imgs].slice(0, 5));
-    };
-    window.addEventListener("paste", onPaste);
-    return () => window.removeEventListener("paste", onPaste);
-  }, []);
-
-  async function read() {
-    setError(null);
-    setBusy("Reading the screenshots…");
-    try {
-      const form = new FormData();
-      for (const f of files) form.append("images", await shrink(f), f.name.replace(/\.\w+$/, "") + ".jpg");
-      const res = await fetch("/api/discover/extract", { method: "POST", body: form });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? `Request failed (${res.status})`);
-      const list = body.companies as { name: string; url: string | null }[];
-      if (!list.length) throw new Error("No companies found in those screenshots.");
-      setCandidates(list.map((c) => ({ ...c, tracked: isTracked(c.name), picked: !isTracked(c.name) })));
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  async function start() {
-    const picked = (candidates ?? []).filter((c) => c.picked && c.name.trim());
-    setBusy("Starting…");
-    const res = await startDiscoveryAction(picked.map((c) => ({ name: c.name, url: c.url })));
-    if ("error" in res) {
-      setError(res.error);
-      setBusy(null);
-      return;
-    }
-    router.push(`/discover?run=${res.runId}`);
-  }
-
-  const set = (i: number, patch: Partial<Candidate>) => setCandidates((cs) => cs!.map((c, j) => (j === i ? { ...c, ...patch } : c)));
-  const pickedCount = candidates?.filter((c) => c.picked && c.name.trim()).length ?? 0;
-
-  return (
-    <>
-      {runs.length > 0 && (
-        <p className="small"><Link href={`/discover?run=${runs[0].id}`}>← Back to your latest discovery</Link></p>
-      )}
-      {aiProblem && !hasKey && <p className="notice small">{aiProblem} <Link href="/settings">Settings</Link></p>}
-      {!candidates ? (
-        <div className="panel">
-          <label htmlFor="shots" style={{ marginTop: 0 }}>Screenshots of a list of companies</label>
-          <input id="shots" type="file" accept="image/png,image/jpeg,image/webp" multiple
-            onChange={(e) => setFiles([...(e.target.files ?? [])].slice(0, 5))} />
-          <p className="muted small">Up to 5 images. You can also paste a screenshot onto this page. Reading them costs well under 1¢.</p>
-          {files.length > 0 && <p className="small">{files.length} image{files.length === 1 ? "" : "s"} ready.</p>}
-          {error && <p className="error small">{error}</p>}
-          <button type="button" onClick={read} disabled={!files.length || !hasKey || !!busy}>{busy ?? "Read companies"}</button>
-        </div>
-      ) : (
-        <div className="panel">
-          <p style={{ marginTop: 0 }}>
-            Found {candidates.length} companies. Untick any you don't want checked. Nothing else happens until you click <b>Check</b>.
-          </p>
-          <div className="row small" style={{ gap: 12, marginBottom: 8 }}>
-            <button type="button" className="secondary" onClick={() => setCandidates((cs) => cs!.map((c) => ({ ...c, picked: true })))}>Select all</button>
-            <button type="button" className="secondary" onClick={() => setCandidates((cs) => cs!.map((c) => ({ ...c, picked: false })))}>Select none</button>
-          </div>
-          <div className="discover-list">
-            {candidates.map((c, i) => (
-              <div key={i} className="row" style={{ gap: 8, flexWrap: "nowrap" }}>
-                <input type="checkbox" checked={c.picked} onChange={(e) => set(i, { picked: e.target.checked })} aria-label={`Check ${c.name}`} />
-                <input type="text" value={c.name} onChange={(e) => set(i, { name: e.target.value, tracked: isTracked(e.target.value) })} style={{ flex: "1 1 40%" }} aria-label="Company name" />
-                <input type="text" value={c.url ?? ""} placeholder="careers URL (optional)" onChange={(e) => set(i, { url: e.target.value || null })} style={{ flex: "1 1 45%" }} className="hide-sm" aria-label="Careers URL" />
-                {c.tracked && <span className="chip good">tracking</span>}
-              </div>
-            ))}
-          </div>
-          <div className="row" style={{ marginTop: 8 }}>
-            <input type="text" value={extra} onChange={(e) => setExtra(e.target.value)} placeholder="Add another company" style={{ flex: "1 1 200px", width: "auto" }} />
-            <button type="button" className="secondary" disabled={!extra.trim()}
-              onClick={() => { setCandidates((cs) => [...cs!, { name: extra.trim(), url: null, picked: true, tracked: isTracked(extra) }]); setExtra(""); }}>
-              Add
-            </button>
-          </div>
-          {error && <p className="error small">{error}</p>}
-          <p className="row">
-            <button type="button" onClick={start} disabled={!pickedCount || !!busy}>{busy ?? `Check ${pickedCount} compan${pickedCount === 1 ? "y" : "ies"}`}</button>
-            <button type="button" className="secondary" onClick={() => setCandidates(null)} disabled={!!busy}>Start over</button>
-          </p>
-          <p className="muted small">Checking finds each company's job board and compares its open roles with your filters (free), then rates fit with one short AI call.</p>
-        </div>
-      )}
-    </>
   );
 }

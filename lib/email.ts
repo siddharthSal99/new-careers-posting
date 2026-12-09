@@ -1,4 +1,6 @@
 import { Resend } from "resend";
+import type { ScoutCompany } from "./discover";
+import { formatUsd, stageLabel } from "./scout-criteria";
 
 export interface DigestJob {
   company: string;
@@ -115,6 +117,49 @@ export function renderDigest(d: Digest) {
       : `${plural(shown.length, "new job")}: ${names}`
     : `Job tracker: ${plural(broken.length, "source")} failing`;
   return { subject, html: parts.join("\n") };
+}
+
+export interface ScoutEmail {
+  companies: ScoutCompany[];
+  /** e.g. "Series C or later, or valued at $1B or more" */
+  criteria: string;
+  scanCents: number;
+  monthCents: number;
+  capCents: number;
+  discoverHref: string | null;
+}
+
+const companies = (n: number) => `${n} new AI compan${n === 1 ? "y" : "ies"}`;
+const FIT_RANK = { strong: 0, possible: 1, weak: 2 } as const;
+const dollars = (cents: number) => `$${(cents / 100).toFixed(2)}`;
+
+/** The weekly company scout email: new companies that match the user's funding criteria, best fit first. */
+export function renderScoutEmail(e: ScoutEmail) {
+  const sorted = [...e.companies].sort((a, b) => (a.fit ? FIT_RANK[a.fit] : 3) - (b.fit ? FIT_RANK[b.fit] : 3) || (b.matching ?? -1) - (a.matching ?? -1));
+  const rows = sorted.map((c) => {
+    const funding = [stageLabel(c.stage), c.roundAmount ? `raised ${c.roundAmount}` : null, c.valuationUsd ? `valued at ${formatUsd(c.valuationUsd)}` : null, c.announced]
+      .filter(Boolean)
+      .join(" · ");
+    const roles =
+      c.status === "found" ? `${plural(c.matching ?? 0, "matching role")} of ${c.openJobs} open` : c.status === "pending" ? "" : "Job board not found yet";
+    const fit = c.fit ? `<b style="color:${c.fit === "strong" ? "#15803d" : c.fit === "weak" ? "#b91c1c" : "#b45309"}">${c.fit} fit</b>` : "";
+    const name = c.website ? `<a href="${esc(c.website)}" style="font-weight:600;color:#1d4ed8;text-decoration:none">${esc(c.name)}</a>` : `<b>${esc(c.name)}</b>`;
+    return `<tr><td style="padding:8px 0;border-bottom:1px solid #eee">
+    ${name}<br>
+    <span style="color:#666;font-size:13px">${esc(funding)}</span>
+    ${c.aiReason ? `<div style="font-size:13px;margin-top:2px">${esc(c.aiReason)}</div>` : ""}
+    <div style="font-size:13px;color:#555">${[fit, esc(roles)].filter(Boolean).join(" · ")}${c.fitNote ? ` — ${esc(c.fitNote)}` : ""}</div>
+  </td></tr>`;
+  });
+  const html = `<div style="font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;max-width:640px">
+  <h2 style="font-size:18px;margin-bottom:4px">${companies(sorted.length)} this week</h2>
+  <p style="color:#666;font-size:13px;margin-top:0">Matching your criteria: ${esc(e.criteria)}.</p>
+  <table style="width:100%;border-collapse:collapse">${rows.join("")}</table>
+  ${e.discoverHref ? `<p><a href="${esc(e.discoverHref)}" style="color:#1d4ed8">Review, track or dismiss them in Discover</a></p>` : ""}
+  <p style="color:#666;font-size:12px">This scan cost about ${dollars(e.scanCents)} on your API key; ${dollars(e.monthCents)} of your ${dollars(e.capCents)} monthly limit used so far. You can turn the weekly scan off in Discover.</p>
+</div>`;
+  const names = sorted.slice(0, 3).map((c) => c.name).join(", ") + (sorted.length > 3 ? ` +${sorted.length - 3}` : "");
+  return { subject: `${companies(sorted.length)} to look at: ${names}`, html };
 }
 
 /** Sends the digest. Without RESEND_API_KEY it logs the email instead and reports it as not sent. */

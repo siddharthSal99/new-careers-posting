@@ -2,52 +2,62 @@
 
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
-import { createRun, discoverRow, rateFit, searchRow, trackRow, type DiscoveryRow } from "@/lib/discover";
+import { findBoard, rateFit, searchBoard, setDismissed, trackCompany, type ScoutCompany } from "@/lib/discover";
+import { runScan, saveScoutSettings, type ScanMode } from "@/lib/scout";
+import { isStage, VALUATIONS } from "@/lib/scout-criteria";
 
-const MAX_COMPANIES = 60;
+export type SettingsState = { error?: string; ok?: string } | null;
 
-/** "krea.ai/careers" -> "https://krea.ai/careers"; anything that isn't a web address -> null. */
-function normalizeUrl(raw: unknown): string | null {
-  const s = typeof raw === "string" ? raw.trim().slice(0, 300) : "";
-  if (!s) return null;
-  try {
-    const u = new URL(/^https?:\/\//i.test(s) ? s : `https://${s}`);
-    return u.hostname.includes(".") ? u.href : null;
-  } catch {
-    return null;
-  }
+export async function saveScoutSettingsAction(_prev: SettingsState, formData: FormData): Promise<SettingsState> {
+  const user = await requireUser();
+  const stage = String(formData.get("minStage") ?? "");
+  const valuation = Number(formData.get("minValuation") ?? "");
+  const cap = Number(String(formData.get("cap") ?? "").replace(/^\$/, ""));
+  const minStage = isStage(stage) ? stage : null;
+  const minValuation = (VALUATIONS as readonly number[]).includes(valuation) ? valuation : null;
+  if (!minStage && minValuation === null) return { error: "Choose a minimum stage, a minimum valuation, or both." };
+  if (!Number.isFinite(cap) || cap < 0 || cap > 100) return { error: "The monthly limit must be between $0 and $100." };
+  await saveScoutSettings(user.id, { minStage, minValuation, weekly: formData.get("weekly") === "on", monthlyCapCents: Math.round(cap * 100) });
+  revalidatePath("/discover");
+  return { ok: "Saved." };
 }
 
-export async function startDiscoveryAction(companies: { name: string; url: string | null }[]): Promise<{ runId: number } | { error: string }> {
+export type ScanActionResult = { ok: true; added: ScoutCompany[]; found: number; searches: number; cents: number } | { ok: false; error: string };
+
+/** Runs a scan with the user's key: "recent" (newly funded) or "backfill" (companies already at their level). */
+export async function scanAction(mode: ScanMode): Promise<ScanActionResult> {
   const user = await requireUser();
-  const clean = companies
-    .map((c) => ({ name: String(c.name ?? "").trim().slice(0, 120), url: normalizeUrl(c.url) }))
-    .filter((c) => c.name);
-  if (!clean.length) return { error: "Pick at least one company." };
-  if (clean.length > MAX_COMPANIES) return { error: `Up to ${MAX_COMPANIES} companies at a time.` };
-  return { runId: await createRun(user.id, clean) };
+  const m: ScanMode = mode === "backfill" ? "backfill" : "recent";
+  const r = await runScan(user.id, m, m);
+  if (!r.ok) return { ok: false, error: r.error ?? "The scan failed." };
+  return { ok: true, added: r.added, found: r.found, searches: r.searches, cents: r.cents };
 }
 
-/** The free step for one company: find its board and check its jobs. */
-export async function discoverRowAction(rowId: number): Promise<DiscoveryRow | null> {
+/** Free: finds one company's job board and checks its roles against the user's filters. */
+export async function findBoardAction(id: number): Promise<ScoutCompany | null> {
   const user = await requireUser();
-  return discoverRow(user.id, Number(rowId));
+  return findBoard(user.id, Number(id));
 }
 
-/** The paid step for one company: web search with the user's key. */
-export async function searchRowAction(rowId: number): Promise<DiscoveryRow | null> {
+/** Paid (a few web searches): finds a job board the free step missed. */
+export async function searchBoardAction(id: number): Promise<ScoutCompany | null> {
   const user = await requireUser();
-  return searchRow(user.id, Number(rowId));
+  return searchBoard(user.id, Number(id));
 }
 
-export async function rateFitAction(runId: number): Promise<{ rated: number; error?: string }> {
+export async function rateFitAction(): Promise<{ rated: number; error?: string }> {
   const user = await requireUser();
-  return rateFit(user.id, Number(runId));
+  return rateFit(user.id);
 }
 
-export async function trackRowAction(rowId: number): Promise<{ ok: true; row: DiscoveryRow } | { ok: false; error: string }> {
+export async function trackAction(id: number): Promise<{ ok: true; company: ScoutCompany } | { ok: false; error: string }> {
   const user = await requireUser();
-  const res = await trackRow(user.id, Number(rowId));
+  const res = await trackCompany(user.id, Number(id));
   revalidatePath("/");
   return res;
+}
+
+export async function dismissAction(id: number, dismissed: boolean): Promise<ScoutCompany | null> {
+  const user = await requireUser();
+  return setDismissed(user.id, Number(id), Boolean(dismissed));
 }
