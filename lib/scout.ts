@@ -21,12 +21,15 @@ const MODES = {
 } as const;
 export type ScanMode = keyof typeof MODES;
 
-/** Funding news sources for the recent scan: shorter, more relevant results than searching the whole web. */
+/**
+ * Funding news sources for the recent scan: shorter, more relevant results than searching the whole web.
+ * Only sites Anthropic's web search can reach: the API rejects the whole request if any listed site blocks its crawler
+ * (reuters.com does). runScan also drops any site the API reports as blocked and retries, in case that list changes.
+ */
 const NEWS_DOMAINS = [
   "techcrunch.com",
   "crunchbase.com",
   "axios.com",
-  "reuters.com",
   "fortune.com",
   "businesswire.com",
   "prnewswire.com",
@@ -185,22 +188,42 @@ export async function runScan(userId: number, mode: ScanMode, kind: "recent" | "
   const client = new Anthropic({ apiKey });
   const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: "user", content: user }];
   let reported: Reported[] | null = null;
+  let domains = [...NEWS_DOMAINS];
+  const ask = () =>
+    client.beta.messages.create({
+      model: SCOUT_MODEL,
+      max_tokens: 16000,
+      output_config: { effort: "low" },
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+      system,
+      tools: [
+        {
+          type: "web_search_20260318",
+          name: "web_search",
+          max_uses: Math.max(1, cfg.searches - spend.searches),
+          ...(cfg.domains ? { allowed_domains: domains } : {}),
+        },
+        REPORT_TOOL,
+      ],
+      messages,
+    });
   try {
     for (let turn = 0; turn < 6 && !reported; turn++) {
-      const remaining = Math.max(1, cfg.searches - spend.searches);
-      const res = await client.beta.messages.create({
-        model: SCOUT_MODEL,
-        max_tokens: 16000,
-        output_config: { effort: "low" },
-        betas: ["server-side-fallback-2026-07-01"],
-        fallbacks: "default",
-        system,
-        tools: [
-          { type: "web_search_20260318", name: "web_search", max_uses: remaining, ...(cfg.domains ? { allowed_domains: NEWS_DOMAINS } : {}) },
-          REPORT_TOOL,
-        ],
-        messages,
-      });
+      let res;
+      try {
+        res = await ask();
+      } catch (e) {
+        // "The following domains are not accessible to our user agent: ['example.com']": drop those sites and try once more.
+        const blocked = e instanceof Anthropic.BadRequestError && /not accessible to our user agent/.test(e.message)
+          ? [...e.message.matchAll(/'([a-z0-9.-]+\.[a-z]{2,})'/gi)].map((m) => m[1].toLowerCase())
+          : [];
+        const kept = domains.filter((d) => !blocked.includes(d));
+        if (!blocked.length || kept.length === domains.length || !kept.length) throw e;
+        console.warn(`scout: web search can't reach ${blocked.join(", ")}; searching without them`);
+        domains = kept;
+        res = await ask();
+      }
       spend.add(res.usage);
       const call = res.content.find((b) => b.type === "tool_use" && b.name === "report_companies");
       if (call && call.type === "tool_use") {
