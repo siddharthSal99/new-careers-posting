@@ -1,49 +1,8 @@
+import { recordUsage, Usage, type Feature } from "./ai-usage";
 import { db } from "./db";
 
-/** List prices in US dollars per million tokens, and per web search. Used to show and limit what the scout spends. */
-const PRICES = {
-  "claude-sonnet-5-5": { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 },
-  "claude-haiku-5-5": { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125 },
-} as const;
-const WEB_SEARCH_USD = 0.01;
-
-export type PricedModel = keyof typeof PRICES;
-
-interface UsageLike {
-  input_tokens: number;
-  output_tokens: number;
-  cache_creation_input_tokens?: number | null;
-  cache_read_input_tokens?: number | null;
-  server_tool_use?: { web_search_requests?: number | null } | null;
-}
-
-/** Adds up the usage of one or more API responses and prices it. */
-export class Spend {
-  searches = 0;
-  inputTokens = 0;
-  outputTokens = 0;
-  usd = 0;
-
-  constructor(private model: PricedModel) {}
-
-  add(u: UsageLike | null | undefined) {
-    if (!u) return;
-    const p = PRICES[this.model];
-    const searches = u.server_tool_use?.web_search_requests ?? 0;
-    const cacheRead = u.cache_read_input_tokens ?? 0;
-    const cacheWrite = u.cache_creation_input_tokens ?? 0;
-    this.searches += searches;
-    this.inputTokens += u.input_tokens + cacheRead + cacheWrite;
-    this.outputTokens += u.output_tokens;
-    this.usd +=
-      (u.input_tokens * p.input + cacheRead * p.cacheRead + cacheWrite * p.cacheWrite + u.output_tokens * p.output) / 1e6 +
-      searches * WEB_SEARCH_USD;
-  }
-
-  get cents() {
-    return Math.round(this.usd * 100_000) / 1000;
-  }
-}
+/** Discover's spending uses the app-wide usage tracking (lib/ai-usage.ts), plus this per-scan log for its monthly limit. */
+export { Usage as Spend };
 
 export type SpendKind = "backfill" | "recent" | "weekly" | "board_search" | "fit";
 
@@ -53,13 +12,23 @@ export async function startSpend(userId: number, kind: SpendKind): Promise<numbe
   return r.id;
 }
 
-export async function finishSpend(runId: number, s: Spend, extra: { found?: number; added?: number; error?: string | null } = {}) {
+const FEATURE: Record<SpendKind, Feature> = {
+  backfill: "discover_scan",
+  recent: "discover_scan",
+  weekly: "discover_scan",
+  board_search: "discover_board_search",
+  fit: "discover_fit",
+};
+
+export async function finishSpend(runId: number, s: Usage, extra: { found?: number; added?: number; error?: string | null } = {}) {
   const sql = await db();
-  await sql`
+  const [r] = await sql`
     update scout_runs set finished_at = now(), searches = ${s.searches}, input_tokens = ${s.inputTokens},
       output_tokens = ${s.outputTokens}, cost_cents = ${s.cents}, found = ${extra.found ?? null}, added = ${extra.added ?? null},
       error = ${extra.error ?? null}
-    where id = ${runId}`;
+    where id = ${runId}
+    returning user_id, kind`;
+  if (r) await recordUsage(r.user_id, FEATURE[r.kind as SpendKind], s);
 }
 
 /** What the scout has spent on this user's key in the current calendar month (UTC), in cents. */

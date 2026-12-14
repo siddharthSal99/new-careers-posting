@@ -244,6 +244,30 @@ create table if not exists scout_companies (
   unique (user_id, name_key)
 );
 
+-- What each user's AI features cost per month (see lib/ai-usage.ts), from the usage each API response reports.
+-- Kept for 24 months; feature names are in FEATURES there.
+create table if not exists ai_usage_monthly (
+  user_id int not null references users(id) on delete cascade,
+  month date not null,
+  feature text not null,
+  calls int not null default 0,
+  searches int not null default 0,
+  input_tokens bigint not null default 0,
+  output_tokens bigint not null default 0,
+  cost_cents numeric(12, 3) not null default 0,
+  primary key (user_id, month, feature)
+);
+-- One-time: bring in Discover spending logged before these totals existed (scout_runs keeps 90 days). Skipped once
+-- any Discover totals exist, so it never counts anything twice.
+insert into ai_usage_monthly (user_id, month, feature, calls, searches, input_tokens, output_tokens, cost_cents)
+select user_id, date_trunc('month', started_at at time zone 'utc')::date,
+       case kind when 'board_search' then 'discover_board_search' when 'fit' then 'discover_fit' else 'discover_scan' end,
+       count(*), sum(searches), sum(input_tokens), sum(output_tokens), sum(cost_cents)
+from scout_runs
+where not exists (select 1 from ai_usage_monthly where feature like 'discover%')
+group by 1, 2, 3
+having sum(cost_cents) > 0;
+
 create table if not exists runs (
   id serial primary key,
   started_at timestamptz not null default now(),

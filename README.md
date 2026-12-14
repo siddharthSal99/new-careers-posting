@@ -119,6 +119,10 @@ The tracker monitors companies you've chosen; **Discover** finds new ones: AI co
 
 Costs are worked out from what the API reports (tokens and searches at list prices) and shown on the page. Valuations are often not public, so a company without one qualifies on stage alone. Scheduled scans run from a second cron job (`/api/cron/scout`, daily at 13:00 UTC; each user's scan only runs when due).
 
+## AI usage
+
+Every AI feature runs on the user's own Anthropic API key. The **Usage** page shows what each has cost: this month so far by feature (requests, tokens, web searches and cost), the last 12 months as a chart and a table, and any past month's breakdown. Costs are worked out from the usage each API response reports (tokens, cached tokens and web searches) at Anthropic's list prices, priced by the model that actually answered (a refusal fallback can be a different model). They're an estimate; the bill on platform.claude.com is the authority and also covers anything else using the same key. Monthly totals per feature are kept for two years (`lib/ai-usage.ts`); costs from before this was added aren't known, except Discover's, which were copied in once.
+
 ## Data retention
 
 To keep the database small, and because older postings are more likely to be stale:
@@ -157,6 +161,7 @@ Changing filters affects future new jobs and the Jobs page; it never re-announce
 - `lib/scoring.ts`: resume matching with Claude Haiku (structured JSON output); `lib/score-jobs.ts`: time-limited batch scoring
 - `lib/search.ts`: whole-word keyword search over open jobs
 - `lib/retention.ts`: the 90-day retention window and daily purge
+- `lib/ai-usage.ts` and `app/usage/`: AI cost tracking and the Usage page
 - `lib/stars.ts`: starring jobs and the Starred list
 - `lib/ats/details.ts`: application questions and pay ranges; `lib/job-details.ts`: the job page loader
 - `lib/explain.ts`: the Explain this score analysis

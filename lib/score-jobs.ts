@@ -3,7 +3,8 @@ import { createHash } from "node:crypto";
 import { fetchBoard } from "./ats";
 import { db, getAnthropicKey, getSettings, listSubscriptions } from "./db";
 import { applyFilters } from "./filters";
-import { mapLimit, scoreJob, type Match } from "./scoring";
+import { recordUsage, Usage } from "./ai-usage";
+import { mapLimit, SCORING_MODEL, scoreJob, type Match } from "./scoring";
 import type { AtsKind } from "./types";
 
 /** Short fingerprint of the resume, stored with each score so edits to the resume mark old scores as stale. */
@@ -60,6 +61,7 @@ export async function scoreTargets(
 
   const sql = await db();
   const hash = resumeHash(resume);
+  const usage = new Usage(SCORING_MODEL);
   await mapLimit(targets, 4, async (t) => {
     const description = t.description ?? descriptions.get(`${t.boardId}:${t.externalId}`);
     if (!description || Date.now() > deadline) {
@@ -67,7 +69,7 @@ export async function scoreTargets(
       return;
     }
     try {
-      const m = await scoreJob(apiKey, resume, { title: t.title, company: t.company, department: t.department, location: t.location, description });
+      const m = await scoreJob(apiKey, resume, { title: t.title, company: t.company, department: t.department, location: t.location, description }, usage);
       if (!m) throw new Error("no structured result");
       await sql`
         insert into user_jobs (user_id, job_id, score, verdict, reason, blockers, scored_resume_hash)
@@ -82,6 +84,7 @@ export async function scoreTargets(
       console.error(`scoring failed for user ${userId}, job ${t.jobId}:`, (e as Error).message);
     }
   });
+  await recordUsage(userId, "scoring", usage);
   return out;
 }
 

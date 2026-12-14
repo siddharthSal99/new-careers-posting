@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
+import type { Usage } from "./ai-usage";
 
 export const SCORING_MODEL = "claude-haiku-5-5";
 
@@ -54,10 +55,12 @@ export function keyHint(apiKey: string) {
   return `${apiKey.slice(0, 7)}…${apiKey.slice(-4)}`;
 }
 
+/** Scores one job; the call's cost is added to `usage`. */
 export async function scoreJob(
   apiKey: string,
   resume: string,
   job: { title: string; company: string; department: string | null; location: string; description: string },
+  usage: Usage,
 ): Promise<Match | null> {
   const client = clientFor(apiKey);
   const description = job.description.length > 30_000 ? job.description.slice(0, 30_000) + "\n[…]" : job.description;
@@ -73,6 +76,7 @@ export async function scoreJob(
       },
     ],
   });
+  usage.add(response.usage, response.model);
   if (response.stop_reason === "refusal" || response.stop_reason === "max_tokens") return null;
   return response.parsed_output ?? null;
 }
