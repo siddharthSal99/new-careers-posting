@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { activeSessionCount, requireUser } from "@/lib/auth";
 import { encryptionProblem } from "@/lib/crypto";
 import { getSettings } from "@/lib/db";
@@ -94,7 +95,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         <p style={{ marginTop: 0 }}>
           {s.anthropicKeyHint ? <>Using your Anthropic API key <code>{s.anthropicKeyHint}</code>.</> : "Add an Anthropic API key to score jobs against your resume."}{" "}
           <span className="muted small">
-            Scoring uses Claude Haiku and typically costs well under $1/month. Create a key at{" "}
+            Scoring uses Claude Haiku and typically costs well under $1/month; <Link href="/usage">Usage</Link> shows what every AI feature has cost. Create a key at{" "}
             <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noreferrer">platform.claude.com</a>; a dedicated key with a spend limit is a good idea.
           </span>
         </p>

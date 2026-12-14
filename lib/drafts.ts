@@ -1,4 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { recordUsage, Usage } from "./ai-usage";
 import type { AppQuestion } from "./ats/details";
 import type { Essay } from "./essays";
 import type { JobPage } from "./job-details";
@@ -53,9 +54,9 @@ function userMessage(d: DraftInput) {
 
 /**
  * Streams a draft answer as text chunks. Throws a readable error for a refusal or a cut-off response.
- * Uses the user's own API key.
+ * Uses the user's own API key, and records the cost under the user's usage.
  */
-export async function* streamDraft(apiKey: string, d: DraftInput): AsyncGenerator<string> {
+export async function* streamDraft(userId: number, apiKey: string, d: DraftInput): AsyncGenerator<string> {
   const client = new Anthropic({ apiKey });
   const stream = client.beta.messages.stream({
     model: DRAFT_MODEL,
@@ -71,6 +72,9 @@ export async function* streamDraft(apiKey: string, d: DraftInput): AsyncGenerato
     if (event.type === "content_block_delta" && event.delta.type === "text_delta") yield event.delta.text;
   }
   const final = await stream.finalMessage();
+  const usage = new Usage(DRAFT_MODEL);
+  usage.add(final.usage, final.model);
+  await recordUsage(userId, "drafts", usage);
   if (final.stop_reason === "refusal") throw new Error("Claude declined to write this answer. Try rewording your guidance.");
   if (final.stop_reason === "max_tokens") throw new Error("The draft was cut off. Try asking for a shorter answer.");
 }

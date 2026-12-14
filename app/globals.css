@@ -118,3 +118,21 @@ textarea.tailor-after { background: var(--bg); resize: vertical; }
 button.star { background: none; border: none; padding: 0 2px; font-size: 18px; line-height: 1.2; font-weight: 400; color: var(--muted); }
 button.star:hover { color: var(--warn); }
 button.star.on { color: #eab308; }
+.usage-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.usage-hero { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; margin: 2px 0; }
+/* Monthly bars: one series in the accent color, anchored to the baseline; each whole column is the hover target. */
+.usage-chart { display: flex; align-items: stretch; height: 180px; border-bottom: 1px solid var(--border); }
+.usage-col { flex: 1; display: flex; flex-direction: column; position: relative; color: var(--muted); text-decoration: none; min-width: 0; }
+.usage-col:hover { text-decoration: none; background: color-mix(in srgb, var(--chip) 60%, transparent); border-radius: 6px 6px 0 0; }
+.usage-bar-area { flex: 1; display: flex; align-items: flex-end; justify-content: center; padding: 0 1px; }
+.usage-bar { width: min(28px, 70%); background: var(--accent); border-radius: 4px 4px 0 0; opacity: 0.75; }
+.usage-col.selected .usage-bar, .usage-col:hover .usage-bar { opacity: 1; }
+.usage-label { position: absolute; bottom: -20px; left: 0; right: 0; text-align: center; font-size: 11px; }
+.usage-col.selected .usage-label { color: var(--text); font-weight: 600; }
+.usage-tip { display: none; position: absolute; bottom: calc(100% - 8px); left: 50%; transform: translateX(-50%); z-index: 2; white-space: nowrap;
+  background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; font-size: 12px;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.12); }
+.usage-col:hover .usage-tip, .usage-col:focus-visible .usage-tip { display: block; }
+.usage-col:first-child .usage-tip { left: 0; transform: none; }
+.usage-col:last-child .usage-tip { left: auto; right: 0; transform: none; }
+.usage-chart + p { margin-top: 28px !important; }

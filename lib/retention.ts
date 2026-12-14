@@ -27,6 +27,8 @@ export async function purgeOldData() {
   const runs = await sql`delete from runs where started_at < now() - ${window}::interval`;
   // The scout's spending log; only the current month is needed for the monthly limit.
   await sql`delete from scout_runs where started_at < now() - ${window}::interval`;
+  // Monthly AI cost totals are tiny; keep two years for the Usage page.
+  await sql`delete from ai_usage_monthly where month < now() - interval '24 months'`;
   const sessions = await sql`delete from sessions where expires_at < now()`;
   return { jobs: jobs.count, runs: runs.count, sessions: sessions.count };
 }

@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
+import { recordUsage, Usage } from "./ai-usage";
 import { db, getAnthropicKey } from "./db";
 import { extractResume, type ResumeCheck } from "./resume-pdf";
 
@@ -139,6 +140,9 @@ export async function compareResumeWithAi(userId: number): Promise<AiResumeCheck
       },
     ],
   });
+  const usage = new Usage(COMPARE_MODEL);
+  usage.add(res.usage, res.model);
+  await recordUsage(userId, "resume_check", usage);
   if (res.stop_reason === "refusal") throw new Error("Claude declined to check this document.");
   const out = res.parsed_output;
   if (!out) throw new Error("The check didn't come back in the expected format. Try again.");

@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
+import { recordUsage, Usage } from "./ai-usage";
 import { db, getAnthropicKey, getSettings } from "./db";
 import type { JobPage } from "./job-details";
 import { wholeWordIn } from "./keywords";
@@ -92,6 +93,9 @@ export async function explainFit(userId: number, job: JobPage, context: string):
       },
     ],
   });
+  const usage = new Usage(EXPLAIN_MODEL);
+  usage.add(res.usage, res.model);
+  await recordUsage(userId, "explain", usage);
   if (res.stop_reason === "refusal") throw new Error("Claude declined to analyze this posting.");
   if (res.stop_reason === "max_tokens") throw new Error("The analysis was cut off. Try again.");
   const out = res.parsed_output;

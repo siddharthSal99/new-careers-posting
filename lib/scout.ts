@@ -224,7 +224,7 @@ export async function runScan(userId: number, mode: ScanMode, kind: "recent" | "
         domains = kept;
         res = await ask();
       }
-      spend.add(res.usage);
+      spend.add(res.usage, res.model);
       const call = res.content.find((b) => b.type === "tool_use" && b.name === "report_companies");
       if (call && call.type === "tool_use") {
         reported = (call.input as { companies: Reported[] }).companies ?? [];

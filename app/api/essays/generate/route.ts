@@ -46,7 +46,7 @@ export async function POST(req: Request) {
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       try {
-        for await (const chunk of streamDraft(apiKey, { job, question, resume: settings.resume, references, guidance, draft })) {
+        for await (const chunk of streamDraft(user.id, apiKey, { job, question, resume: settings.resume, references, guidance, draft })) {
           controller.enqueue(encoder.encode(chunk));
         }
       } catch (e) {

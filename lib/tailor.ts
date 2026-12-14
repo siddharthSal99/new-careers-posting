@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
+import { recordUsage, Usage } from "./ai-usage";
 import { db, getAnthropicKey } from "./db";
 import { getExplanation } from "./explain";
 import type { JobPage } from "./job-details";
@@ -115,6 +116,9 @@ export async function tailorResume(userId: number, job: JobPage): Promise<Tailor
       },
     ],
   });
+  const usage = new Usage(TAILOR_MODEL);
+  usage.add(res.usage, res.model);
+  await recordUsage(userId, "tailor", usage);
   if (res.stop_reason === "refusal") throw new Error("Claude declined to tailor this resume.");
   if (res.stop_reason === "max_tokens") throw new Error("The suggestions were cut off. Try again.");
   const out = res.parsed_output;
