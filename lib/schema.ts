@@ -132,6 +132,17 @@ create table if not exists subscriptions (
 );
 create index if not exists subscriptions_company_idx on subscriptions (company_id);
 
+-- A company saved by its careers page only, because it doesn't use a job board the tracker supports.
+-- Listed on the Companies page with a link to the page; never fetched, so it has no jobs.
+create table if not exists saved_companies (
+  id serial primary key,
+  user_id int not null references users(id) on delete cascade,
+  name text not null,
+  careers_url text not null,
+  created_at timestamptz not null default now(),
+  unique (user_id, careers_url)
+);
+
 -- Per-user state for a job: whether it was emailed (or skipped by filters) and its fit score for this user's resume.
 create table if not exists user_jobs (
   user_id int not null references users(id) on delete cascade,

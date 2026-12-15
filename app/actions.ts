@@ -10,6 +10,7 @@ import { encryptSecret } from "@/lib/crypto";
 import { anthropicKeyContext, db, saveSettings } from "@/lib/db";
 import { deleteEssay, saveJobEssay, updateEssay } from "@/lib/essays";
 import { getJobPage } from "@/lib/job-details";
+import { deleteSavedCompany, nameFromUrl, normalizeCareersUrl, renameSavedCompany, saveCompany } from "@/lib/saved-companies";
 import { setStarred } from "@/lib/stars";
 import { adoptExplainedScore, explainFit, type Explanation } from "@/lib/explain";
 import { compareResumeWithAi, getResumeTex, type AiResumeCheck } from "@/lib/resume";
@@ -129,7 +130,13 @@ export async function logOutEverywhereAction() {
 // ---------- Companies ----------
 
 export type PreviewState =
-  | { step: "idle"; error?: string; notes?: string[] }
+  | {
+      step: "idle";
+      error?: string;
+      notes?: string[];
+      /** No supported board was found, but the page can still be saved to the company list by its link. */
+      saveInstead?: { url: string; name: string };
+    }
   | {
       step: "preview";
       sourceUrl: string;
@@ -137,6 +144,8 @@ export type PreviewState =
       atsLabel: string;
       token: string;
       how: string;
+      /** The board was guessed from the domain, so it may be another company's; the page can be saved on its own instead. */
+      guessedFrom: string | null;
       name: string;
       total: number;
       /** Open jobs skipped because they were posted more than 3 months ago. */
@@ -150,7 +159,15 @@ export async function previewAction(_prev: PreviewState, formData: FormData): Pr
   const url = String(formData.get("url") ?? "").trim();
   if (!url) return { step: "idle", error: "Paste a careers page URL." };
   const { detection, notes } = await detectBoard(url);
-  if (!detection) return { step: "idle", error: "Couldn't find a supported job board for that page.", notes };
+  if (!detection) {
+    const careersUrl = normalizeCareersUrl(url);
+    return {
+      step: "idle",
+      error: "Couldn't find a Greenhouse, Ashby or Lever job board for that page.",
+      notes,
+      saveInstead: careersUrl ? { url: careersUrl, name: String(formData.get("name") ?? "").trim() || nameFromUrl(careersUrl) } : undefined,
+    };
+  }
   try {
     const p = await previewBoard(detection.ref);
     return {
@@ -160,6 +177,7 @@ export async function previewAction(_prev: PreviewState, formData: FormData): Pr
       atsLabel: ATS_LABEL[detection.ref.ats],
       token: detection.ref.token,
       how: { url: "from the URL", page: "linked from the careers page", guess: "guessed from the domain — check the name and count", search: "found by web search" }[detection.how],
+      guessedFrom: detection.how === "guess" ? normalizeCareersUrl(url) : null,
       name: String(formData.get("name") ?? "").trim() || p.companyName,
       total: p.jobs.length,
       tooOld: p.tooOld,
@@ -191,6 +209,30 @@ export async function saveCompanyAction(formData: FormData) {
   });
   revalidatePath("/");
   redirect("/");
+}
+
+/** Saves a company whose board isn't supported: listed on the Companies page with its careers link, never checked for jobs. */
+export async function saveCareersPageAction(formData: FormData) {
+  const user = await requireUser();
+  const url = normalizeCareersUrl(String(formData.get("url") ?? ""));
+  if (!url) throw new Error("not a public web address");
+  const name = String(formData.get("name") ?? "").trim().slice(0, 120) || nameFromUrl(url);
+  await saveCompany(user.id, name, url);
+  revalidatePath("/");
+  redirect("/");
+}
+
+export async function renameSavedCompanyAction(formData: FormData) {
+  const user = await requireUser();
+  const name = String(formData.get("name") ?? "").trim().slice(0, 120);
+  if (name) await renameSavedCompany(user.id, Number(formData.get("id")), name);
+  revalidatePath("/");
+}
+
+export async function deleteSavedCompanyAction(formData: FormData) {
+  const user = await requireUser();
+  await deleteSavedCompany(user.id, Number(formData.get("id")));
+  revalidatePath("/");
 }
 
 export async function updateDepartmentsAction(formData: FormData) {

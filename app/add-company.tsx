@@ -3,7 +3,7 @@
 import { useActionState, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { defaultDepartments } from "@/lib/departments";
-import { previewAction, saveCompanyAction, type PreviewState } from "./actions";
+import { previewAction, saveCareersPageAction, saveCompanyAction, type PreviewState } from "./actions";
 
 
 function Submit({ children, pendingText }: { children: React.ReactNode; pendingText: string }) {
@@ -37,20 +37,44 @@ export function AddCompany() {
             <a href="/">Cancel</a>
           </div>
         </form>
+        {state.guessedFrom && (
+          <form action={saveCareersPageAction} className="row small" style={{ marginTop: 12 }}>
+            <input type="hidden" name="url" value={state.guessedFrom} />
+            <input type="hidden" name="name" value={state.name} />
+            <span className="muted">Not this company&apos;s board?</span>
+            <Submit pendingText="Saving…">Save the careers page only</Submit>
+            <span className="muted">(listed with its link; jobs aren&apos;t checked)</span>
+          </form>
+        )}
       </div>
     );
   }
 
   return (
-    <form action={action} className="panel">
-      <label htmlFor="url" style={{ marginTop: 0 }}>Careers page URL</label>
-      <input id="url" name="url" type="text" placeholder="https://openai.com/careers/search/ or jobs.ashbyhq.com/openai" required />
-      <label htmlFor="cname">Name <span className="muted small">(optional)</span></label>
-      <input id="cname" name="name" type="text" />
-      {state.error && <p className="error">{state.error}</p>}
-      {state.notes?.map((n) => <p key={n} className="muted small">{n}</p>)}
-      <p><Submit pendingText="Looking for the job board…">Find jobs</Submit></p>
-    </form>
+    <>
+      <form action={action} className="panel">
+        <label htmlFor="url" style={{ marginTop: 0 }}>Careers page URL</label>
+        <input id="url" name="url" type="text" placeholder="https://openai.com/careers/search/ or jobs.ashbyhq.com/openai" required />
+        <label htmlFor="cname">Name <span className="muted small">(optional)</span></label>
+        <input id="cname" name="name" type="text" />
+        {state.error && <p className="error">{state.error}</p>}
+        {state.notes?.map((n) => <p key={n} className="muted small">{n}</p>)}
+        <p><Submit pendingText="Looking for the job board…">Find jobs</Submit></p>
+      </form>
+      {state.saveInstead && (
+        <form action={saveCareersPageAction} className="panel" style={{ marginTop: 12 }}>
+          <p style={{ marginTop: 0 }}>
+            <b>Save it to your company list anyway?</b> It's listed with a link to{" "}
+            <a href={state.saveInstead.url} target="_blank" rel="noreferrer">{state.saveInstead.url}</a>, but its jobs can't be checked, so they won't
+            appear on the Jobs page or in your emails.
+          </p>
+          <input type="hidden" name="url" value={state.saveInstead.url} />
+          <label htmlFor="savename">Company name</label>
+          <input id="savename" name="name" type="text" defaultValue={state.saveInstead.name} />
+          <p className="row" style={{ marginBottom: 0 }}><Submit pendingText="Saving…">Save to my companies</Submit></p>
+        </form>
+      )}
+    </>
   );
 }
 

@@ -5,6 +5,7 @@ Tracks the careers pages of companies you care about and emails you once a day w
 Multiple people can use one deployment. Each user has their own account, companies, filters, resume, digest email and Anthropic API key; job boards that several people track are fetched once.
 
 - Paste a careers page URL (e.g. `https://openai.com/careers/search/`). The app finds the company's Greenhouse, Ashby or Lever job board behind it and saves every current job as already seen.
+- If the page has no supported job board (a custom or other ATS careers site), you can still **save it to your company list**: it's listed with a link that opens the URL you pasted, but its jobs aren't checked or shown on the Jobs page. When a board was only guessed from the domain and looks wrong, **Save the careers page only** does the same. Discover skips companies saved this way.
 - Once a day it fetches each board, compares it with what's saved, and emails you the jobs that are new **and** match your filters. If nothing is new, no email is sent.
 - The email stays short however many companies you track: it lists your best matches (15 by default) and counts the rest per company, with links to them in the app. With AI matching on, only jobs scoring at or above your minimum (7/10 by default) are listed, and if none qualify no email is sent. Both limits are in Settings.
 - Filters: departments (per company), title keywords, and locations (with an option for remote).
@@ -157,6 +158,7 @@ Changing filters affects future new jobs and the Jobs page; it never re-announce
 
 - `lib/ats/`: Greenhouse, Ashby and Lever adapters, plus board detection
 - `lib/companies.ts`: adding a company (baseline) and diffing a fresh fetch against stored jobs
+- `lib/saved-companies.ts`: companies saved by careers page only (unsupported job boards)
 - `lib/filters.ts`: department, title and location filters
 - `lib/scoring.ts`: resume matching with Claude Haiku (structured JSON output); `lib/score-jobs.ts`: time-limited batch scoring
 - `lib/search.ts`: whole-word keyword search over open jobs
