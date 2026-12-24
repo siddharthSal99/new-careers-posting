@@ -2,6 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { db, getAnthropicKey, getSettings, listSubscriptions } from "./db";
 import { findBoard, listCompanies, nameKey, rateFit, safeUrl, type ScoutCompany } from "./discover";
 import { renderScoutEmail, sendDigest } from "./email";
+import { listSavedCompanies } from "./saved-companies";
 import { describeCriteria, isStage, qualifies, STAGES, type ScoutCriteria, type Stage } from "./scout-criteria";
 import { mapLimit } from "./scoring";
 import { finishSpend, monthSpendCents, Spend, startSpend } from "./scout-spend";
@@ -142,7 +143,14 @@ export interface ScanResult {
 
 /** Searches the web for companies matching the user's criteria and saves the new ones. Uses (and bills) the user's API key. */
 export async function runScan(userId: number, mode: ScanMode, kind: "recent" | "backfill" | "weekly"): Promise<ScanResult> {
-  const [apiKey, criteria, subs] = await Promise.all([getAnthropicKey(userId), getScoutSettings(userId), listSubscriptions(userId)]);
+  const [apiKey, criteria, tracked, saved] = await Promise.all([
+    getAnthropicKey(userId),
+    getScoutSettings(userId),
+    listSubscriptions(userId),
+    listSavedCompanies(userId),
+  ]);
+  // Companies already on the Companies page, tracked or saved by their careers page.
+  const onList = [...tracked, ...saved];
   if (!apiKey) return { ok: false, error: "Add your Anthropic API key in Settings first.", found: 0, added: [], searches: 0, cents: 0 };
   if (!criteria.minStage && criteria.minValuation === null) {
     return { ok: false, error: "Choose a minimum stage or valuation first.", found: 0, added: [], searches: 0, cents: 0 };
@@ -150,9 +158,9 @@ export async function runScan(userId: number, mode: ScanMode, kind: "recent" | "
   const sql = await db();
   const cfg = MODES[mode];
   const known = await sql`select name, name_key from scout_companies where user_id = ${userId} order by created_at desc`;
-  const knownKeys = new Set<string>([...known.map((k) => k.name_key as string), ...subs.map((s) => nameKey(s.name))]);
+  const knownKeys = new Set<string>([...known.map((k) => k.name_key as string), ...onList.map((s) => nameKey(s.name))]);
   // Names to skip, for the model (the server checks again). Most recent first, so a long list keeps the newest.
-  const skipNames = [...new Set([...subs.map((s) => s.name), ...known.map((k) => k.name as string)])].slice(0, 300);
+  const skipNames = [...new Set([...onList.map((s) => s.name), ...known.map((k) => k.name as string)])].slice(0, 300);
 
   const now = new Date();
   let task: string;
